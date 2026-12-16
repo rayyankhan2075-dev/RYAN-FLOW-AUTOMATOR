@@ -1,0 +1,25 @@
+
+{
+  "manifest_version": 3,
+  "name": "RYAN FLOW AUTOMATOR",
+  "version": "1.0.0",
+  "description": "Automate Google Flow workflows and organize generated downloads.",
+  "permissions": [
+    "storage",
+    "downloads",
+    "tabs",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://labs.google/*",
+    "https://*.google/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "RYAN FLOW AUTOMATOR"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
