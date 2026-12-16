@@ -1,49 +1,64 @@
 
 document.addEventListener("DOMContentLoaded", async () => {
   const fields = [
-    "mode",
-    "speed",
-    "model",
-    "thinking",
-    "ratio",
-    "count",
-    "quality",
-    "prompts"
+    "mode", "speed", "model", "thinking",
+    "ratio", "count", "quality", "prompts"
   ];
 
   const status = document.getElementById("status");
+  let saveTimer;
 
   // Load saved settings
-  const saved = await chrome.storage.local.get(fields);
+  async function loadSettings() {
+    const saved = await chrome.storage.local.get(fields);
 
-  fields.forEach((id) => {
-    const element = document.getElementById(id);
-    if (element && saved[id] !== undefined) {
-      element.value = saved[id];
-    }
-  });
+    fields.forEach(id => {
+      const element = document.getElementById(id);
+      if (element && saved[id] !== undefined) {
+        element.value = saved[id];
+      }
+    });
+  }
 
-  // Save settings
-  document.getElementById("save").addEventListener("click", async () => {
+  // Save settings automatically
+  async function saveSettings() {
     const settings = {};
 
-    fields.forEach((id) => {
+    fields.forEach(id => {
       const element = document.getElementById(id);
       if (element) settings[id] = element.value;
     });
 
     await chrome.storage.local.set(settings);
-    status.textContent = "Settings saved successfully!";
+    status.textContent = "All settings saved.";
+  }
+
+  await loadSettings();
+
+  fields.forEach(id => {
+    const element = document.getElementById(id);
+    if (!element) return;
+
+    element.addEventListener("input", () => {
+      clearTimeout(saveTimer);
+      status.textContent = "Saving...";
+      saveTimer = setTimeout(saveSettings, 400);
+    });
+
+    element.addEventListener("change", saveSettings);
   });
 
-  // Upload prompt text file
-  document.getElementById("promptFile").addEventListener("change", async (event) => {
+  // Manual save
+  document.getElementById("save").addEventListener("click", saveSettings);
+
+  // Prompt file upload
+  document.getElementById("promptFile").addEventListener("change", async event => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const text = await file.text();
-    document.getElementById("prompts").value = text;
-    status.textContent = "Prompt file loaded successfully.";
+    document.getElementById("prompts").value = await file.text();
+    await saveSettings();
+    status.textContent = "Prompts loaded and saved.";
   });
 
   // Open Google Flow
@@ -51,24 +66,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     await chrome.tabs.create({
       url: "https://labs.google/fx/tools/flow"
     });
-
-    status.textContent = "Google Flow opened.";
   });
 
-  // Queue controls — interface only for now
-  document.getElementById("start").addEventListener("click", () => {
+  // Queue preparation
+  document.getElementById("start").addEventListener("click", async () => {
+    await saveSettings();
+
     const prompts = document.getElementById("prompts").value
       .split("\n")
-      .map(prompt => prompt.trim())
+      .map(p => p.trim())
       .filter(Boolean);
 
-    if (prompts.length === 0) {
-      status.textContent = "Please enter or upload prompts first.";
-      return;
-    }
-
-    status.textContent =
-      `${prompts.length} prompts ready. Actual Flow automation is not connected yet.`;
+    status.textContent = prompts.length
+      ? `${prompts.length} prompts ready.`
+      : "Please enter prompts first.";
   });
 
   document.getElementById("stop").addEventListener("click", () => {
