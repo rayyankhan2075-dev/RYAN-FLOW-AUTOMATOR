@@ -1,4 +1,10 @@
 
+// Open RYAN FLOW AUTOMATOR in Chrome Side Panel
+chrome.sidePanel.setPanelBehavior({
+  openPanelOnActionClick: true
+});
+
+// Automatic sequential download numbering
 let downloadQueue = Promise.resolve();
 
 chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
