@@ -8,43 +8,58 @@
   <style>
     * { box-sizing: border-box; }
     body {
-      width: 380px;
-      padding: 18px;
+      width: 390px;
+      padding: 16px;
       margin: 0;
       background: #10131b;
       color: #fff;
       font-family: Arial, sans-serif;
     }
-    h2 { text-align: center; color: #7c9cff; }
-    label { display: block; margin: 13px 0 6px; }
+    h2 { text-align: center; color: #8da7ff; }
+    h3 { color: #9db2ff; margin-top: 20px; }
+    label { display: block; margin: 12px 0 5px; font-size: 13px; }
     input, select, textarea, button {
       width: 100%;
       padding: 10px;
-      border-radius: 7px;
       border: 1px solid #343b4c;
+      border-radius: 7px;
       background: #1b2130;
       color: white;
     }
-    textarea { height: 100px; resize: vertical; }
+    textarea { height: 110px; resize: vertical; }
+    input[type="file"] { font-size: 11px; }
     button {
-      margin-top: 12px;
+      margin-top: 10px;
       background: #526fe5;
       border: 0;
       cursor: pointer;
       font-weight: bold;
     }
     .secondary { background: #30394c; }
-    .note { color: #aeb8ca; font-size: 12px; line-height: 1.5; }
+    .note { color: #aeb8ca; font-size: 11px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid label { margin-top: 10px; }
   </style>
 </head>
 <body>
-  <h2>RYAN FLOW AUTOMATOR</h2>
-  <p class="note">Your Google Flow workflow assistant</p>
 
-  <label>Mode</label>
+  <h2>RYAN FLOW AUTOMATOR</h2>
+  <p class="note">Google Flow Workflow Assistant</p>
+
+  <h3>Generation Settings</h3>
+
+  <label>Generation Mode</label>
   <select id="mode">
     <option value="image">Image Generation</option>
     <option value="video">Video Generation</option>
+  </select>
+
+  <label>Speed</label>
+  <select id="speed">
+    <option value="slow">Slow</option>
+    <option value="balanced" selected>Balanced</option>
+    <option value="fast">Fast</option>
+    <option value="custom">Custom</option>
   </select>
 
   <label>Model</label>
@@ -52,29 +67,73 @@
     <option value="default">Default</option>
     <option value="fast">Fast</option>
     <option value="quality">High Quality</option>
+    <option value="nano-banana">Nano Banana (if available)</option>
   </select>
 
-  <label>Aspect Ratio</label>
-  <select id="ratio">
-    <option value="16:9">16:9</option>
-    <option value="9:16">9:16</option>
-    <option value="1:1">1:1</option>
-    <option value="4:3">4:3</option>
+  <label>Thinking Level</label>
+  <select id="thinking">
+    <option value="default">Default</option>
+    <option value="low">Low</option>
+    <option value="medium">Medium</option>
+    <option value="high">High</option>
   </select>
 
-  <label>Images per Prompt</label>
-  <select id="count">
-    <option>1</option><option>2</option>
-    <option>3</option><option>4</option>
+  <div class="grid">
+    <div>
+      <label>Aspect Ratio</label>
+      <select id="ratio">
+        <option>16:9</option>
+        <option>9:16</option>
+        <option>1:1</option>
+        <option>4:3</option>
+        <option>3:4</option>
+      </select>
+    </div>
+    <div>
+      <label>Images per Prompt</label>
+      <select id="count">
+        <option>1</option>
+        <option>2</option>
+        <option>3</option>
+        <option>4</option>
+      </select>
+    </div>
+  </div>
+
+  <label>Output Quality</label>
+  <select id="quality">
+    <option value="standard">Standard</option>
+    <option value="2k">2K Upscale (if available)</option>
   </select>
 
-  <label>Prompts (one prompt per line)</label>
-  <textarea id="prompts" placeholder="Enter your prompts here..."></textarea>
+  <h3>Reference Images</h3>
+
+  <label>Subject Reference</label>
+  <input type="file" id="subjectRef" accept="image/*">
+
+  <label>Scene Reference</label>
+  <input type="file" id="sceneRef" accept="image/*">
+
+  <label>Style Reference</label>
+  <input type="file" id="styleRef" accept="image/*">
+
+  <h3>Bulk Prompts</h3>
+
+  <label>Enter one prompt per line</label>
+  <textarea id="prompts" placeholder="Prompt 1&#10;Prompt 2&#10;Prompt 3"></textarea>
+
+  <label>Upload Prompt File (.txt)</label>
+  <input type="file" id="promptFile" accept=".txt">
+
+  <h3>Queue Management</h3>
 
   <button id="save">Save Settings</button>
   <button id="openFlow" class="secondary">Open Google Flow</button>
+  <button id="start">Start Queue</button>
+  <button id="stop" class="secondary">Stop Queue</button>
 
-  <p id="status" class="note">Ready</p>
+  <p id="status" class="note">Ready — Settings not yet saved.</p>
+
   <script src="popup.js"></script>
 </body>
 </html>
