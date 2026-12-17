@@ -256,7 +256,24 @@ document.addEventListener("DOMContentLoaded", async () => {
             return rect.width > 0 && rect.height > 0 &&
               style.display !== "none" && style.visibility !== "hidden";
           };
-          const settingsMenuOptions = [];
+          // Read the menu only if the user has opened it manually.
+          // This diagnostic never clicks or changes Flow controls.
+          const settingsMenuOptions = [...document.querySelectorAll(
+            'button, [role="menuitem"], [role="option"], [role="radio"], [role="menu"], [role="listbox"], mat-option, [role="dialog"]'
+          )].filter(visible).map(element => ({
+            tag: element.tagName.toLowerCase(),
+            role: element.getAttribute("role") || "",
+            aria: element.getAttribute("aria-label") || "",
+            text: (element.innerText || element.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 140),
+            selected: element.getAttribute("aria-selected") || element.getAttribute("aria-checked") || "",
+            cls: String(element.className || "").slice(0, 100)
+          })).filter(item =>
+            item.text || item.aria
+          ).filter(item =>
+            /nano|banana|aspect|ratio|\\bx[1-4]\\b|standard|2k|upscale|slow|balanced|fast|custom|model|image/i.test(
+              item.text + " " + item.aria + " " + item.cls
+            )
+          ).slice(-60);
           const fields = [...document.querySelectorAll(
             'textarea, input:not([type="file"]), [contenteditable="true"], [role="textbox"]'
           )].filter(visible);
@@ -380,8 +397,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       showResult("Connection successful. Prompt box: " +
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
         " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
-        (result.settingsTriggerFound ? " | Settings menu inspected" : " | Settings trigger not found") +
-        (result.settingsMenuOptions && result.settingsMenuOptions.length ? " | Settings menu options: " + result.settingsMenuOptions.map(item => item.tag + "[role=" + item.role + ",aria=" + item.aria + ",text=" + item.text + ",selected=" + item.selected + ",class=" + item.cls + "]").join(" || ") : "") +
+        (result.settingsMenuOptions && result.settingsMenuOptions.length ? " | Flow settings/menu candidates: " + result.settingsMenuOptions.map(item => item.tag + "[role=" + item.role + ",aria=" + item.aria + ",text=" + item.text + ",selected=" + item.selected + ",class=" + item.cls + "]").join(" || ") : " | No visible Flow settings menu options detected") +
         (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") +
         (result.nearbyControls && result.nearbyControls.length ? " | Nearby Flow controls: " + result.nearbyControls.join(" || ") : "") +
         (result.composerText ? " | Composer text: " + result.composerText : "") +
