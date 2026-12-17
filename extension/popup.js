@@ -316,6 +316,34 @@ document.addEventListener("DOMContentLoaded", async () => {
                 rect.left <= fieldRect.right + 100;
               return nearPrompt && label ? label.slice(0, 90) : null;
             }).filter(Boolean).slice(0, 25) : [];
+          const nearbyElements = fields.length ? [...document.querySelectorAll(
+            'button, [role], [aria-label], [title], [tabindex], [class*="select"], [class*="option"], [class*="menu"], [class*="trigger"]'
+          )].filter(element => {
+            if (!visible(element)) return false;
+            const rect = element.getBoundingClientRect();
+            const fieldRect = fields[0].getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 &&
+              rect.bottom >= fieldRect.top - 260 &&
+              rect.top <= fieldRect.bottom + 260 &&
+              rect.left >= fieldRect.left - 180 &&
+              rect.left <= fieldRect.right + 180;
+          }).map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              role: element.getAttribute("role") || "",
+              aria: element.getAttribute("aria-label") || "",
+              title: element.getAttribute("title") || "",
+              text: (element.innerText || element.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 100),
+              className: String(element.className || "").slice(0, 100),
+              x: Math.round(rect.left), y: Math.round(rect.top),
+              w: Math.round(rect.width), h: Math.round(rect.height)
+            };
+          }).slice(0, 50) : [];
+          const composerText = fields.length
+            ? ((fields[0].parentElement && fields[0].parentElement.parentElement &&
+                fields[0].parentElement.parentElement.innerText) || "").replace(/\\s+/g, " ").trim().slice(0, 700)
+            : "";
           const active = document.activeElement;
           const activeElementInfo = active ? {
             tag: active.tagName,
@@ -335,6 +363,8 @@ document.addEventListener("DOMContentLoaded", async () => {
               ? (actionButton.getAttribute("aria-label") || actionButton.getAttribute("title") || actionButton.innerText.trim() || "icon-only button")
               : "",
             nearbyControls,
+            nearbyElements,
+            composerText,
             nextTabStops
           };
         }
@@ -349,6 +379,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
         (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") +
         (result.nearbyControls && result.nearbyControls.length ? " | Nearby Flow controls: " + result.nearbyControls.join(" || ") : "") +
+        (result.composerText ? " | Composer text: " + result.composerText : "") +
+        (result.nearbyElements && result.nearbyElements.length ? " | Nearby interactive elements: " + result.nearbyElements.map(element => element.tag + "[role=" + element.role + ",aria=" + element.aria + ",title=" + element.title + ",text=" + element.text + ",class=" + element.className + ",rect=" + [element.x,element.y,element.w,element.h].join(",") + "]").join(" || ") : "") +
         (result.activeElementInfo ? " | Focused element: " + result.activeElementInfo.tag +
           " | role: " + result.activeElementInfo.role +
           " | aria-label: " + result.activeElementInfo.ariaLabel +
