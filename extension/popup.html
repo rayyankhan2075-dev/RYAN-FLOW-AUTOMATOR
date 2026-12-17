@@ -113,7 +113,7 @@ input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b
     <button class="refresh-choice" data-value="5" type="button">5</button>
   </div>
   <button id="saveSettings" style="width:100%;margin-top:14px">Save Settings</button>
-  <p class="note"><strong>IMPORTANT — EXTENSION SETTINGS HAVE PRIORITY.</strong> The model, aspect ratio, images per prompt, image quality and generation speed selected here must control every image generated in Flow. Flow website settings must never override these extension selections. Before generation, the extension must apply and verify its selected values in Flow. Until this synchronization is implemented and verified, image generation is intentionally paused to prevent using the website's different settings.</p>
+  <p class="note"><strong>EXTENSION SETTINGS HAVE PRIORITY.</strong> Before a test image is generated, the extension applies and verifies its selected Model, Aspect Ratio and Images per prompt in Flow. The Flow website's previous selections must not override these three settings. Flow currently exposes no Image Quality or Generation Speed controls in the inspected settings menu, so those two extension preferences cannot yet be applied or guaranteed. Do not treat them as active Flow settings.</p>
 </section>
 
 <section class="section">
