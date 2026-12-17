@@ -300,6 +300,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             }) || null;
           }
           const actionButton = namedGenerateButton || arrowActionButton;
+          const nearbyControls = fields.length ? buttons
+            .map(button => {
+              const rect = button.getBoundingClientRect();
+              const fieldRect = fields[0].getBoundingClientRect();
+              const label = [
+                button.innerText,
+                button.getAttribute("aria-label"),
+                button.getAttribute("title"),
+                button.getAttribute("data-tooltip")
+              ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim();
+              const nearPrompt = rect.bottom >= fieldRect.top - 180 &&
+                rect.top <= fieldRect.bottom + 180 &&
+                rect.left >= fieldRect.left - 100 &&
+                rect.left <= fieldRect.right + 100;
+              return nearPrompt && label ? label.slice(0, 90) : null;
+            }).filter(Boolean).slice(0, 25) : [];
           const active = document.activeElement;
           const activeElementInfo = active ? {
             tag: active.tagName,
@@ -318,6 +334,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             buttonLabel: actionButton
               ? (actionButton.getAttribute("aria-label") || actionButton.getAttribute("title") || actionButton.innerText.trim() || "icon-only button")
               : "",
+            nearbyControls,
             nextTabStops
           };
         }
