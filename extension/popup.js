@@ -269,7 +269,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               button.getAttribute("title"),
               button.getAttribute("data-tooltip")
             ].filter(Boolean).join(" ").toLowerCase();
-            return /generate|create|submit|send prompt/i.test(label);
+            return /^(generate|generate image|submit|send)$/i.test(label.trim());
           });
           let arrowActionButton = null;
           if (fields.length) {
