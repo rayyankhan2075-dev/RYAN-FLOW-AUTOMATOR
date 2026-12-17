@@ -72,7 +72,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     for(const url of urls){
       version++;
       if(saved.autoDownload!==false){
-        const response=await chrome.runtime.sendMessage({action:"RYAN_DOWNLOAD_IMAGE",url,folder:saved.destinationFolder||"RYAN FLOW OUTPUT",filename:String(index+1).padStart(3,"0")+"_v"+version+".png"});
+        const response=await chrome.runtime.sendMessage({action:"RYAN_DOWNLOAD_IMAGE",url,folder:saved.destinationFolder||"RYAN FLOW OUTPUT",filename:String(index+1).padStart(3,"0")+"_v"+version+".webp"});
         if(!response?.ok) throw new Error("Extension download failed: "+(response?.error||"unknown error"));
       }
     }
