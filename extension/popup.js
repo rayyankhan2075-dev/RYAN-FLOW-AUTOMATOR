@@ -2,7 +2,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const $ = id => document.getElementById(id);
   const status = $("status");
   let queue = [];
-  let characterReferenceName = "";
+  let characterReference = null;
   let autoDownload = true;
   let refreshEvery = "off";
 
@@ -14,29 +14,49 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Could not read the selected image."));
+      reader.readAsDataURL(file);
+    });
+  }
+
   async function saveSettings() {
     const settings = {
       destinationFolder: $("folderName").value.trim(),
       autoDownload,
       refreshEvery,
-      promptDraft: $("prompts").value
+      promptDraft: $("prompts").value,
+      promptQueue: queue,
+      characterReference
     };
     await chrome.storage.local.set(settings);
-    setStatus("Settings saved.");
+    setStatus("Settings and current queue saved.");
   }
 
   async function loadSettings() {
     const saved = await chrome.storage.local.get([
-      "destinationFolder", "autoDownload", "refreshEvery", "promptDraft"
+      "destinationFolder", "autoDownload", "refreshEvery",
+      "promptDraft", "promptQueue", "characterReference"
     ]);
     $("folderName").value = saved.destinationFolder || "";
     $("prompts").value = saved.promptDraft || "";
     autoDownload = saved.autoDownload !== false;
     refreshEvery = saved.refreshEvery || "off";
-    setSegmentButtons("#autoOn, #autoOff", autoDownload ? "on" : "off", "id");
+    characterReference = saved.characterReference || null;
+    queue = Array.isArray(saved.promptQueue) ? saved.promptQueue : [];
+
     $("autoOn").classList.toggle("active", autoDownload);
     $("autoOff").classList.toggle("active", !autoDownload);
     setSegmentButtons(".refresh-choice", refreshEvery, "value");
+
+    if (characterReference) {
+      $("referenceStatus").textContent =
+        "Saved character reference: " + characterReference.name + ". It will be associated with every loaded prompt.";
+    }
+    renderQueue();
   }
 
   function renderQueue() {
@@ -61,13 +81,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       const number = document.createElement("span");
       number.className = "queue-number";
       number.textContent = "Prompt " + String(index + 1).padStart(3, "0");
+
       const remove = document.createElement("button");
       remove.className = "secondary small-button";
       remove.type = "button";
       remove.textContent = "Remove";
-      remove.addEventListener("click", () => {
+      remove.addEventListener("click", async () => {
         queue.splice(index, 1);
         renderQueue();
+        await chrome.storage.local.set({ promptQueue: queue });
         setStatus("Prompt removed from queue.");
       });
       top.append(number, remove);
@@ -78,9 +100,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const ref = document.createElement("div");
       ref.className = "queue-ref";
-      ref.textContent = characterReferenceName
-        ? "Character reference: " + characterReferenceName + " (shared)"
-        : "Character reference: none selected";
+      ref.textContent = item.characterReference
+        ? "Character reference attached: " + item.characterReference.name
+        : "Character reference: none";
 
       card.append(top, prompt, ref);
       list.appendChild(card);
@@ -119,24 +141,56 @@ document.addEventListener("DOMContentLoaded", async () => {
     chrome.storage.local.set({ promptDraft: $("prompts").value });
   });
 
-  $("characterRef").addEventListener("change", event => {
+  $("characterRef").addEventListener("change", async event => {
     const file = event.target.files && event.target.files[0];
-    characterReferenceName = file ? file.name : "";
-    $("referenceStatus").textContent = file
-      ? "Selected: " + file.name + ". This reference is shown for every queued prompt."
-      : "No character reference selected.";
-    renderQueue();
-    setStatus(file ? "Character reference selected for this session." : "Character reference cleared.");
+    if (!file) {
+      characterReference = null;
+      $("referenceStatus").textContent = "No character reference selected.";
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setStatus("Please select an image file.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setStatus("Please choose a character image smaller than 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileAsDataURL(file);
+      characterReference = { name: file.name, type: file.type, dataUrl };
+      await chrome.storage.local.set({ characterReference });
+      $("referenceStatus").textContent =
+        "Selected and saved: " + file.name + ". This image will be attached to every prompt when you load the queue.";
+      setStatus("Character reference saved.");
+      if (queue.length) {
+        queue = queue.map(item => ({ ...item, characterReference }));
+        await chrome.storage.local.set({ promptQueue: queue });
+        renderQueue();
+      }
+    } catch (error) {
+      setStatus(error.message);
+    }
   });
 
-  $("loadPrompts").addEventListener("click", () => {
+  $("loadPrompts").addEventListener("click", async () => {
     const prompts = $("prompts").value
       .split(/\r?\n/)
       .map(prompt => prompt.trim())
       .filter(Boolean);
-    queue = prompts.map(prompt => ({ prompt }));
+    queue = prompts.map(prompt => ({
+      prompt,
+      characterReference: characterReference
+        ? { name: characterReference.name, type: characterReference.type, dataUrl: characterReference.dataUrl }
+        : null
+    }));
+    await chrome.storage.local.set({ promptQueue: queue });
     renderQueue();
-    setStatus(queue.length + " prompts loaded into the queue.");
+    setStatus(queue.length + " prompts loaded. " +
+      (characterReference ? "Character reference attached to every prompt." : "No character reference selected."));
   });
 
   $("openFlow").addEventListener("click", async () => {
@@ -150,7 +204,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else {
         await chrome.tabs.create({ url: "https://labs.google/fx/tools/flow" });
       }
-      setStatus("Google Flow tab opened. Page connection can be tested next.");
+      setStatus("Google Flow tab opened. Automatic page control is not active yet.");
     } catch (error) {
       setStatus("Could not open Flow: " + error.message);
     }
@@ -162,7 +216,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setStatus("Please enter prompts and click Load Prompts first.");
       return;
     }
-    setStatus(queue.length + " prompts are queued. Automatic Flow generation is not implemented yet.");
+    setStatus(queue.length + " prompts are queued. Automatic Flow generation and reference uploading are not implemented yet.");
   });
 
   $("stopQueue").addEventListener("click", () => {
