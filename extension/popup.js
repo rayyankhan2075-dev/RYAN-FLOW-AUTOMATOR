@@ -151,10 +151,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         try {
-          const response = await fetch(dataUrl);
-          const blob = await response.blob();
-          const file = new File([blob], fileName || "character-reference.png", {
-            type: mimeType || blob.type || "image/png",
+          const comma = dataUrl.indexOf(",");
+          if (comma < 0) throw new Error("Saved reference image data is invalid.");
+          const header = dataUrl.slice(0, comma);
+          const encoded = dataUrl.slice(comma + 1);
+          const binary = atob(encoded);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const detectedType = (header.match(/^data:([^;,]+)/i) || [])[1];
+          const file = new File([bytes], fileName || "character-reference.png", {
+            type: mimeType || detectedType || "image/png",
             lastModified: Date.now()
           });
           const transfer = new DataTransfer();
