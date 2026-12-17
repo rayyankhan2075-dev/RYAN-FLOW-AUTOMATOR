@@ -23,6 +23,85 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!tab) throw new Error("Google Flow tab not found. Open Flow first.");
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
+
+    // Upload the saved character reference to Flow for every prompt.
+    const savedReference = await chrome.storage.local.get("characterReference");
+    const reference = savedReference.characterReference;
+    if (reference?.dataUrl) {
+      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": attaching character reference...");
+      const attachResult = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: async ({ dataUrl, fileName, mimeType }) => {
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const visible = el => {
+            const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
+          };
+          const clean = v => String(v || "").replace(/\\s+/g, " ").trim().toLowerCase();
+          const beforeImages = new Set([...document.images].map(img => img.currentSrc || img.src));
+          const addButton = [...document.querySelectorAll("button,[role='button']")].find(el => {
+            if (!visible(el)) return false;
+            const label = clean([el.getAttribute("aria-label"), el.getAttribute("title"), el.innerText, el.textContent].join(" "));
+            return label.includes("add ingredients") || label.includes("add ingredient") || label.includes("add image");
+          });
+          if (!addButton) return { ok: false, message: "Flow's 'Add ingredients' control was not found. Reference was not attached; generation stopped." };
+          addButton.click();
+          await sleep(700);
+
+          let fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
+            !el.disabled && (!el.accept || /image|\*/i.test(el.accept))
+          );
+          if (!fileInput) {
+            const uploadOption = [...document.querySelectorAll("button,[role='button'],[role='menuitem'],label")].find(el =>
+              visible(el) && /^(upload|upload image|from device|choose file)$/i.test(clean(el.innerText || el.getAttribute("aria-label")))
+            );
+            if (uploadOption) {
+              uploadOption.click();
+              await sleep(500);
+              fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
+                !el.disabled && (!el.accept || /image|\*/i.test(el.accept))
+              );
+            }
+          }
+          if (!fileInput) return { ok: false, message: "Flow opened Add ingredients, but its image-upload input was not found. Reference was not attached; generation stopped." };
+
+          try {
+            const response = await fetch(dataUrl);
+            const blob = await response.blob();
+            const file = new File([blob], fileName || "RYAN-Character-Reference.png", { type: mimeType || blob.type || "image/png" });
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            fileInput.files = transfer.files;
+            fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+          } catch (error) {
+            return { ok: false, message: "Could not pass the reference image to Flow: " + (error?.message || String(error)) };
+          }
+
+          await sleep(1800);
+          if (!fileInput.files || !fileInput.files.length) {
+            return { ok: false, message: "Flow did not accept the character-reference file. Generation stopped." };
+          }
+          const attachedPreview = () => {
+            const newImage = [...document.images].some(img => {
+              const src = img.currentSrc || img.src;
+              return src && !beforeImages.has(src) && visible(img) && img.naturalWidth > 0;
+            });
+            const filenameVisible = (document.body.innerText || "").includes(fileName || "RYAN-Character-Reference.png");
+            return newImage || filenameVisible;
+          };
+          const started = Date.now();
+          while (Date.now() - started < 12000) {
+            if (attachedPreview()) return { ok: true, message: "Character reference attached to Flow." };
+            await sleep(500);
+          }
+          return { ok: false, message: "Flow accepted the file input but no attachment preview was confirmed. Generation stopped to avoid creating an image without the reference." };
+        },
+        args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
+      });
+      const result = attachResult?.[0]?.result;
+      if (!result?.ok) throw new Error(result?.message || "Character reference attachment failed.");
+    }
     const snap = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>[...document.images].map(i=>i.currentSrc||i.src).filter(Boolean)});
     const oldSources = snap?.[0]?.result || [];
     const prep = await chrome.scripting.executeScript({
@@ -168,7 +247,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference will be attached to Flow before each generation.":"Character reference: none";
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
