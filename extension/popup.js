@@ -508,20 +508,31 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         const countPattern = new RegExp("(?:x|×)\\s*" + desiredCount + "\\b", "i");
-        const triggerText = () => settingsTrigger.innerText || settingsTrigger.textContent || "";
-        if (!countPattern.test(triggerText())) {
-          const countButtons = [...document.querySelectorAll(
-            'button, [role="radio"], [role="option"], .mat-button-toggle-button'
-          )].filter(visible);
-          const countButton = countButtons.find(element => {
-            const text = optionText(element).replace(/\\s+/g, "");
-            return text === "x" + desiredCount || text === "×" + desiredCount ||
-              text === desiredCount + "x" || text === desiredCount + "×";
+        if (!countPattern.test(settingsTrigger.innerText || "")) {
+          const countGroup = [...document.querySelectorAll("mat-button-toggle-group")].find(group => {
+            if (!visible(group)) return false;
+            const labels = [...group.querySelectorAll("mat-button-toggle")].map(toggle =>
+              clean(toggle.innerText || toggle.textContent).replace(/\\s+/g, "")
+            );
+            return ["x1", "x2", "x3", "x4"].every(label => labels.includes(label));
           });
-          if (!countButton) {
-            return { ok: false, message: "Could not find the ×" + desiredCount + " image-count button in the open Flow Settings panel. No prompt was sent." };
+          if (!countGroup) {
+            return { ok: false, message: "Flow image-count toggle group (x1–x4) was not found. No prompt was sent." };
           }
-          await click(countButton);
+          const targetToggle = [...countGroup.querySelectorAll("mat-button-toggle")].find(toggle =>
+            clean(toggle.innerText || toggle.textContent).replace(/\\s+/g, "") === "x" + desiredCount
+          );
+          const targetButton = targetToggle && targetToggle.querySelector('button[role="radio"]');
+          if (!targetToggle || !targetButton) {
+            return { ok: false, message: "Could not locate the ×" + desiredCount + " radio button inside Flow's image-count group. No prompt was sent." };
+          }
+          await click(targetButton);
+          await sleep(250);
+          const selected = targetButton.getAttribute("aria-checked") === "true" ||
+            targetToggle.classList.contains("mat-button-toggle-checked");
+          if (!selected) {
+            return { ok: false, message: "Flow did not confirm ×" + desiredCount + " as selected. No prompt was sent." };
+          }
         }
 
         await sleep(350);
