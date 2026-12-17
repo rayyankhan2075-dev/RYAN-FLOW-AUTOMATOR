@@ -341,7 +341,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       showResult("Connection successful. Prompt box: " +
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
-        " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") + ".");
+        " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
+        (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") + ".");
     } catch (error) {
       showResult("Connection test error: " + (error && error.message ? error.message : String(error)));
     } finally {
