@@ -228,22 +228,47 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("testFlow").addEventListener("click", async () => {
-    setStatus("Checking Google Flow connection...");
+    setStatus("Checking Google Flow page...");
     try {
-      const tabs = await chrome.tabs.query({ url: "https://labs.google/fx/tools/flow*" });
-      if (!tabs.length) {
-        setStatus("Google Flow tab not found. Open Flow first, then test again.");
+      const tabs = await chrome.tabs.query({ url: ["https://labs.google/*", "https://*.google/*"] });
+      const tab = tabs.find(item => /\\/fx\\/tools\\/flow/i.test(item.url || ""));
+      if (!tab) {
+        setStatus("Flow tab not found. Open Google Flow, then click Test again.");
         return;
       }
-      const result = await chrome.tabs.sendMessage(tabs[0].id, { action: "RYAN_FLOW_TEST" });
-      if (!result || !result.connected) {
-        setStatus("Could not verify the Flow page connection.");
+      const injected = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+          const visible = element => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return rect.width > 0 && rect.height > 0 &&
+              style.display !== "none" && style.visibility !== "hidden";
+          };
+          const fields = [...document.querySelectorAll(
+            'textarea, input:not([type="file"]), [contenteditable="true"], [role="textbox"]'
+          )];
+          const buttons = [...document.querySelectorAll("button")];
+          return {
+            pageTitle: document.title,
+            pageUrl: location.href,
+            promptBoxFound: fields.some(visible),
+            generateButtonFound: buttons.some(button =>
+              visible(button) && /generate/i.test(button.innerText.trim())
+            )
+          };
+        }
+      });
+      const result = injected && injected[0] && injected[0].result;
+      if (!result) {
+        setStatus("Could not read the Flow page. Check that the Flow tab is fully loaded.");
         return;
       }
-      setStatus("Flow connected. Prompt box: " + (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
+      setStatus("Flow page checked. Prompt box: " +
+        (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
         ". Generate button: " + (result.generateButtonFound ? "FOUND" : "NOT FOUND") + ".");
     } catch (error) {
-      setStatus("Flow connection test failed. Reload the Flow tab and try again. " + error.message);
+      setStatus("Flow test error: " + error.message);
     }
   });
 
