@@ -231,7 +231,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setStatus("Checking Google Flow page...");
     try {
       const tabs = await chrome.tabs.query({ url: ["https://labs.google/*", "https://*.google/*"] });
-      const tab = tabs.find(item => /\\/fx\\/tools\\/flow/i.test(item.url || ""));
+      const tab = tabs.find(item => /\/fx\/tools\/flow/i.test(item.url || ""));
       if (!tab) {
         setStatus("Flow tab not found. Open Google Flow, then click Test again.");
         return;
