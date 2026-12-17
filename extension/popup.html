@@ -1,139 +1,94 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RYAN FLOW AUTOMATOR</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      width: 390px;
-      padding: 16px;
-      margin: 0;
-      background: #10131b;
-      color: #fff;
-      font-family: Arial, sans-serif;
-    }
-    h2 { text-align: center; color: #8da7ff; }
-    h3 { color: #9db2ff; margin-top: 20px; }
-    label { display: block; margin: 12px 0 5px; font-size: 13px; }
-    input, select, textarea, button {
-      width: 100%;
-      padding: 10px;
-      border: 1px solid #343b4c;
-      border-radius: 7px;
-      background: #1b2130;
-      color: white;
-    }
-    textarea { height: 110px; resize: vertical; }
-    input[type="file"] { font-size: 11px; }
-    button {
-      margin-top: 10px;
-      background: #526fe5;
-      border: 0;
-      cursor: pointer;
-      font-weight: bold;
-    }
-    .secondary { background: #30394c; }
-    .note { color: #aeb8ca; font-size: 11px; line-height: 1.5; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .grid label { margin-top: 10px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RYAN FLOW AUTOMATOR</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#10131b;color:#f4f6fb;font:14px Arial,sans-serif}
+h2{margin:4px 0 14px;text-align:center;color:#a9bbff;font-size:19px}
+h3{margin:18px 0 9px;color:#b8c6ff;font-size:15px}
+.note{color:#aeb8ca;font-size:12px;line-height:1.5}
+button,input,textarea{font:inherit;border-radius:8px}
+button{border:0;padding:11px 12px;background:#526fe5;color:white;font-weight:700;cursor:pointer}
+button.secondary{background:#30394c}
+button.active{background:#526fe5;outline:2px solid #a9bbff}
+button:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],textarea{width:100%;padding:11px;border:1px solid #3a4357;background:#1b2130;color:white}
+textarea{min-height:150px;resize:vertical;line-height:1.5}
+input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b2130;color:#dce3f5}
+.section{padding:12px;margin:10px 0;background:#171d29;border:1px solid #2b3447;border-radius:11px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row button{flex:1}
+.setting-label{display:block;margin:12px 0 6px;color:#d7def0;font-size:13px}
+.segment{display:flex;gap:7px}
+.segment button{flex:1;padding:9px 5px;background:#30394c}
+.segment button.active{background:#526fe5}
+#settingsPanel[hidden]{display:none}
+.queue-item{padding:11px;margin:9px 0;background:#202838;border:1px solid #3a455b;border-radius:9px}
+.queue-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.queue-number{font-weight:700;color:#a9bbff}
+.queue-prompt{white-space:pre-wrap;overflow-wrap:anywhere;color:#eef1f8;line-height:1.45}
+.queue-ref{margin-top:8px;color:#aeb8ca;font-size:11px}
+.small-button{padding:7px 9px;font-size:12px}
+#status{margin:12px 2px;min-height:18px}
+</style>
 </head>
 <body>
+<h2>RYAN FLOW AUTOMATOR</h2>
 
-  <h2>RYAN FLOW AUTOMATOR</h2>
-  <p class="note">Google Flow Workflow Assistant</p>
+<div class="row">
+  <button id="settingsToggle" class="secondary" aria-expanded="false">⚙ Settings</button>
+  <button id="openFlow" class="secondary">Open Google Flow</button>
+</div>
 
-  <h3>Generation Settings</h3>
+<section id="settingsPanel" class="section" hidden>
+  <h3>Settings</h3>
+  <label class="setting-label" for="folderName">Destination folder name</label>
+  <input id="folderName" type="text" placeholder="e.g. RYAN FINANCE VIDEO 01">
 
-  <label>Generation Mode</label>
-  <select id="mode">
-    <option value="image">Image Generation</option>
-    <option value="video">Video Generation</option>
-  </select>
-
-  <label>Speed</label>
-  <select id="speed">
-    <option value="slow">Slow</option>
-    <option value="balanced" selected>Balanced</option>
-    <option value="fast">Fast</option>
-    <option value="custom">Custom</option>
-  </select>
-
-  <label>Model</label>
-  <select id="model">
-    <option value="default">Default</option>
-    <option value="fast">Fast</option>
-    <option value="quality">High Quality</option>
-    <option value="nano-banana">Nano Banana (if available)</option>
-  </select>
-
-  <label>Thinking Level</label>
-  <select id="thinking">
-    <option value="default">Default</option>
-    <option value="low">Low</option>
-    <option value="medium">Medium</option>
-    <option value="high">High</option>
-  </select>
-
-  <div class="grid">
-    <div>
-      <label>Aspect Ratio</label>
-      <select id="ratio">
-        <option>16:9</option>
-        <option>9:16</option>
-        <option>1:1</option>
-        <option>4:3</option>
-        <option>3:4</option>
-      </select>
-    </div>
-    <div>
-      <label>Images per Prompt</label>
-      <select id="count">
-        <option>1</option>
-        <option>2</option>
-        <option>3</option>
-        <option>4</option>
-      </select>
-    </div>
+  <span class="setting-label">Auto-download</span>
+  <div class="segment">
+    <button id="autoOn" type="button">ON</button>
+    <button id="autoOff" type="button">OFF</button>
   </div>
 
-  <label>Output Quality</label>
-  <select id="quality">
-    <option value="standard">Standard</option>
-    <option value="2k">2K Upscale (if available)</option>
-  </select>
+  <label class="setting-label">File naming format</label>
+  <div class="section note">001_v1, 001_v2, … (per prompt)</div>
 
+  <span class="setting-label">Refresh Flow tab every</span>
+  <div class="segment">
+    <button class="refresh-choice" data-value="off" type="button">OFF</button>
+    <button class="refresh-choice" data-value="3" type="button">3</button>
+    <button class="refresh-choice" data-value="5" type="button">5</button>
+  </div>
+  <button id="saveSettings" style="width:100%;margin-top:14px">Save Settings</button>
+  <p class="note">Refresh and download settings are saved preferences. They will take effect when their automation is implemented and tested.</p>
+</section>
+
+<section class="section">
   <h3>Reference Images</h3>
+  <label class="setting-label" for="characterRef">Character Reference — one image for all prompts</label>
+  <input id="characterRef" type="file" accept="image/*">
+  <p id="referenceStatus" class="note">No character reference selected.</p>
+</section>
 
-  <label>Subject Reference</label>
-  <input type="file" id="subjectRef" accept="image/*">
-
-  <label>Scene Reference</label>
-  <input type="file" id="sceneRef" accept="image/*">
-
-  <label>Style Reference</label>
-  <input type="file" id="styleRef" accept="image/*">
-
+<section class="section">
   <h3>Bulk Prompts</h3>
-
-  <label>Enter one prompt per line</label>
+  <label class="setting-label" for="prompts">Enter one prompt per line</label>
   <textarea id="prompts" placeholder="Prompt 1&#10;Prompt 2&#10;Prompt 3"></textarea>
+  <button id="loadPrompts" style="width:100%;margin-top:9px">Load Prompts</button>
+</section>
 
-  <label>Upload Prompt File (.txt)</label>
-  <input type="file" id="promptFile" accept=".txt">
+<section class="section">
+  <h3>Prompt Queue <span id="queueCount" class="note">(0)</span></h3>
+  <div id="queueList"><p class="note">Your prompts will appear here after you click Load Prompts.</p></div>
+</section>
 
-  <h3>Queue Management</h3>
-
-  <button id="save">Save Settings</button>
-  <button id="openFlow" class="secondary">Open Google Flow</button>
-  <button id="start">Start Queue</button>
-  <button id="stop" class="secondary">Stop Queue</button>
-
-  <p id="status" class="note">Ready — Settings not yet saved.</p>
-
-  <script src="popup.js"></script>
+<button id="startQueue" style="width:100%;padding:14px">Start Queue</button>
+<button id="stopQueue" class="secondary" style="width:100%;margin-top:8px">Stop Queue</button>
+<p id="status" class="note" role="status">Ready. Load your prompts to build the queue.</p>
+<script src="popup.js"></script>
 </body>
 </html>
