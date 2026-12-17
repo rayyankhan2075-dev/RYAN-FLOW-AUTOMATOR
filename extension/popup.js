@@ -36,85 +36,82 @@ document.addEventListener("DOMContentLoaded", async () => {
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
           const norm=v=>String(v||"").replace(/\s+/g," ").trim().toLowerCase();
-          const boxSel='[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]';
-          const box=document.querySelector(boxSel);
-          if(!box)return {ok:false,message:"Image prompt box not found."};
-          const boxRect=box.getBoundingClientRect();
-          const controls=[...document.querySelectorAll('button,[role="button"]')].filter(visible);
-          const plusCandidates=controls.map(el=>{
-            const r=el.getBoundingClientRect();
-            const words=norm([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText,el.textContent,...[...el.querySelectorAll("mat-icon,[data-mat-icon-name],svg")].map(x=>x.textContent||x.getAttribute("data-mat-icon-name"))].join(" "));
-            const near=Math.abs(r.top+r.height/2-(boxRect.top+boxRect.height/2))<100&&r.left<boxRect.left+35&&r.right>boxRect.left-130;
-            const iconMatch=/(^|\s)(add|plus|attach|upload)(\s|$)/i.test(words);
-            return {el,r,near,iconMatch,score:Math.abs(r.top+r.height/2-(boxRect.top+boxRect.height/2))+Math.abs(r.left-(boxRect.left-45))};
-          }).filter(x=>x.near||x.iconMatch).sort((x,y)=>(Number(y.near)+Number(y.iconMatch)*2)-(Number(x.near)+Number(x.iconMatch)*2)||x.score-y.score);
-          if(!plusCandidates.length)return {ok:false,message:"Could not identify the Image prompt attachment (+) control."};
-          plusCandidates[0].el.click();await sleep(900);
+          const label=el=>norm([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText,el.textContent,el.getAttribute("alt")].filter(Boolean).join(" "));
+          const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          if(!box)return {ok:false,message:"Flow Image prompt box not found."};
+          const all=()=>[...document.querySelectorAll('button,[role="button"],[role="menuitem"],[role="option"],label,[role="listitem"],div,span')].filter(visible);
+          const find=(re)=>all().filter(el=>re.test(label(el))).sort((x,y)=>{const a=x.getBoundingClientRect(),b=y.getBoundingClientRect();return a.width*a.height-b.width*b.height;})[0];
+          const click=(el)=>{if(!el)return false;const t=el.closest('button,[role="button"],[role="menuitem"],[role="option"],label,[role="listitem"]')||el;t.click();return true;};
+          const addPromptRe=/ingredients.{0,50}prompt box|add.{0,30}to prompt/i;
+          const uploadRe=/upload media/i;
+          const assetRe=/^ryan(?:\.png)?(?:\s|$)/i;
 
-          const labelOf=el=>norm([el.innerText,el.textContent,el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("alt"),el.getAttribute("data-tooltip")].filter(Boolean).join(" "));
-          const findAction=regex=>[...document.querySelectorAll('button,[role="button"],[role="menuitem"],[role="option"],label,div,span')].filter(visible).filter(el=>regex.test(labelOf(el))).sort((x,y)=>{const a=x.getBoundingClientRect(),b=y.getBoundingClientRect();return a.width*a.height-b.width*b.height;})[0];
-          const clickAction=async regex=>{
-            const el=findAction(regex);if(!el)return false;
-            const target=el.closest('button,[role="button"],[role="menuitem"],[role="option"],label')||el;
-            target.click();await sleep(900);return true;
-          };
-          // Reuse the existing RYAN.png gallery asset when it is already uploaded.
-          let galleryItem=findAction(/^ryan(?:\.png)?(?:\s|$)/i);
-          let selected=false;
-          if(galleryItem){
-            const target=galleryItem.closest('button,[role="button"],[role="option"],[role="listitem"]')||galleryItem;
-            target.click();selected=true;await sleep(700);
+          // First try the Flow attachment control by its actual accessible name,
+          // rather than relying on a guessed plus-button position.
+          let attachControl=find(/ingredients.{0,50}prompt box|add media|attach image|upload image/i);
+          if(!attachControl){
+            const r=box.getBoundingClientRect();
+            const nearby=[...document.querySelectorAll('button,[role="button"],[aria-label],mat-icon')].filter(visible).map(el=>{
+              const b=el.getBoundingClientRect();const txt=label(el)||norm(el.textContent);
+              return {el,b,txt,d:Math.abs((b.top+b.height/2)-(r.top+r.height/2))+Math.abs((b.left+b.width/2)-(r.left-28))};
+            }).filter(x=>x.b.left<r.left+45&&x.b.right>r.left-145&&Math.abs(x.b.top+x.b.height/2-(r.top+r.height/2))<115)
+              .sort((x,y)=>x.d-y.d);
+            attachControl=nearby[0]?.el?.closest('button,[role="button"]')||nearby[0]?.el;
+          }
+          if(!attachControl)return {ok:false,message:"Could not find Flow's Image attachment control. No generation was started."};
+          click(attachControl);await sleep(900);
+
+          // Select RYAN.png from the existing Flow gallery if present.
+          let asset=find(assetRe);
+          let assetSelected=false;
+          if(asset){
+            click(asset);assetSelected=true;await sleep(500);
           }else{
-            if(!await clickAction(/upload media/i))return {ok:false,message:"The Image picker opened, but Upload media was not detected."};
-            await sleep(800);
-            const fileInput=[...document.querySelectorAll('input[type="file"]')].find(el=>!el.disabled&&(!el.accept||/image|\*/i.test(el.accept)));
-            if(!fileInput)return {ok:false,message:"Upload media was opened, but its image file input was not found."};
+            // Upload the saved extension reference directly through Flow's file input.
+            // The picker is opened automatically; the user does not need to click +.
+            let upload=find(uploadRe);
+            if(!upload)return {ok:false,message:"Flow attachment menu opened, but Upload media was not found."};
+            click(upload);await sleep(650);
+            let input=[...document.querySelectorAll('input[type="file"]')].find(el=>!el.disabled&&(!el.accept||/image|\*/i.test(el.accept)));
+            if(!input)return {ok:false,message:"Flow's Upload media file input was not available."};
             try{
               const blob=await(await fetch(dataUrl)).blob();
               const file=new File([blob],fileName||"RYAN.png",{type:mimeType||blob.type||"image/png"});
-              const dt=new DataTransfer();dt.items.add(file);fileInput.files=dt.files;
-              fileInput.dispatchEvent(new Event("input",{bubbles:true}));fileInput.dispatchEvent(new Event("change",{bubbles:true}));
-            }catch(err){return {ok:false,message:"Could not pass RYAN.png to Flow upload: "+(err?.message||String(err))};}
-            // Flow may need several seconds to upload and display the new asset.
-            const until=Date.now()+15000;
-            while(Date.now()<until){
-              const item=findAction(/^ryan(?:\.png)?(?:\s|$)/i);
-              if(item){const target=item.closest('button,[role="button"],[role="option"],[role="listitem"]')||item;target.click();selected=true;break;}
-              await sleep(500);
-            }
+              const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;
+              input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
+            }catch(err){return {ok:false,message:"Reference upload failed: "+(err?.message||String(err))};}
+            await sleep(1800);
+            asset=find(assetRe);
+            if(asset){click(asset);assetSelected=true;await sleep(400);}
           }
-          if(!selected)return {ok:false,message:"RYAN.png upload was started, but the uploaded asset did not appear in Flow's gallery."};
 
-          // Flow versions label this action differently; support both known labels.
-          const addRegex=/(add\s*(to\s*prompt|ingredients\s*to\s*the\s*prompt\s*box)|add\s*to\s*prompt)/i;
-          let add=findAction(addRegex);
+          // Flow's real action is commonly named "Add ingredients to the prompt box".
+          // Match the meaningful phrase even when the UI repeats the icon name "add".
+          let add=find(addPromptRe);
           if(!add){
-            // Some layouts expose the action in a footer outside the picker content.
-            await sleep(900);add=findAction(addRegex);
+            await sleep(900);
+            add=find(addPromptRe);
           }
           if(!add){
-            const visibleButtons=[...document.querySelectorAll('button,[role="button"],[role="menuitem"]')].filter(visible).map(labelOf).filter(Boolean).slice(-35);
-            return {ok:false,message:"RYAN.png selected, but Flow's confirm/add action was not found. Visible controls: "+JSON.stringify(visibleButtons)};
+            const controls=all().filter(el=>/prompt box|ingredient|add/i.test(label(el))).map(label).filter(Boolean).slice(-30);
+            return {ok:false,message:"Reference is in the picker, but Flow's Add to prompt control was not detected. Relevant visible controls: "+JSON.stringify(controls)};
           }
-          const addTarget=add.closest('button,[role="button"],[role="menuitem"]')||add;
-          addTarget.click();
-          await sleep(1300);
-          // Confirm the picker closed or a reference thumbnail/chip is now attached.
-          const deadline=Date.now()+8000;
+          click(add);await sleep(1400);
+
+          // Treat a closed picker after the explicit Add action as accepted;
+          // otherwise verify an image/chip next to the prompt composer.
+          const deadline=Date.now()+7000;
           while(Date.now()<deadline){
-            const current=document.querySelector(boxSel);
-            if(current){
-              let node=current;
-              for(let i=0;i<7&&node;i++,node=node.parentElement){
-                if([...node.querySelectorAll("img")].some(img=>visible(img)&&img.complete&&img.naturalWidth>0))return {ok:true,message:"RYAN.png was added to the Image prompt."};
-                if(/ryan\.png/i.test(labelOf(node)))return {ok:true,message:"RYAN.png was added to the Image prompt."};
-              }
+            let node=box;
+            for(let i=0;i<8&&node;i++,node=node.parentElement){
+              if([...node.querySelectorAll("img")].some(img=>visible(img)&&img.complete&&img.naturalWidth>0))return {ok:true,message:"RYAN reference attached to the Flow prompt."};
+              if(/ryan\.png/i.test(label(node)))return {ok:true,message:"RYAN reference attached to the Flow prompt."};
             }
-            const pickerHasAdd=!!findAction(addRegex);
-            if(!pickerHasAdd&&selected)return {ok:true,message:"Flow accepted RYAN.png; the asset picker closed after Add."};
-            await sleep(400);
+            if(!find(addPromptRe)&&!find(uploadRe))return {ok:true,message:"Flow accepted the reference and closed the attachment picker."};
+            await sleep(350);
           }
-          return {ok:false,message:"The Add action was clicked, but attachment could not be confirmed in the Image prompt."};
+          if(assetSelected)return {ok:false,message:"Flow Add action was clicked, but the reference attachment could not be verified."};
+          return {ok:false,message:"Flow did not confirm the RYAN reference attachment."};
         },
         args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
       });
