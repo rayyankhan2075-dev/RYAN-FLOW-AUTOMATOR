@@ -23,8 +23,8 @@ The inspected Flow settings menu did not expose Image Quality (Standard / 2K ups
 
 - Extension settings UI and local saving: implemented.
 - Model, aspect ratio and image-count synchronization: code added; live verification pending.
-- Character-reference uploading into Flow: not implemented.
-- Full prompt queue automation: not implemented.
+- Character-reference upload: the queue now opens Flow's Add ingredients control, passes the saved reference image to the image input, and checks for a visible attachment before allowing generation. This needs a live Flow-session test; Flow may change its UI or reject synthetic file-input events.
+- Prompt queue: prompts are processed in order; each prompt with a saved character reference must pass the attachment check before Generate is clicked.
 - Image-quality and generation-speed synchronization: unavailable in the inspected Flow UI.
 - Per-prompt file naming such as 001_v1, 001_v2: not fully implemented or verified.
 
