@@ -24,78 +24,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
 
-    // Attach the saved reference by dispatching a file drag-and-drop onto Flow's prompt box.
-    // This uses Flow's documented drag-media-to-prompt workflow and never clicks + / Upload media.
     const savedReference = await chrome.storage.local.get("characterReference");
     const reference = savedReference.characterReference;
-    if (reference?.dataUrl) {
-      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": dropping saved character reference into Flow prompt...");
-      const attachResult = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: async ({ dataUrl, fileName, mimeType }) => {
-          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-          const visible = el => {
-            if (!el) return false;
-            const r = el.getBoundingClientRect(), st = getComputedStyle(el);
-            return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
-          };
-          const promptBox = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-          if (!promptBox || !visible(promptBox)) {
-            return { ok: false, message: "Flow prompt box not found. Queue stopped; no image was generated." };
-          }
-
-          const composerImages = () => {
-            let node = promptBox;
-            const found = [];
-            for (let depth = 0; depth < 8 && node; depth++, node = node.parentElement) {
-              for (const img of node.querySelectorAll("img")) {
-                if (visible(img) && img.complete && img.naturalWidth > 0) found.push(img);
-              }
-            }
-            return [...new Set(found)];
-          };
-          const beforeImages = new Set(composerImages().map(img => img.currentSrc || img.src));
-          let file;
-          try {
-            const response = await fetch(dataUrl);
-            if (!response.ok) throw new Error("Saved reference image could not be read.");
-            const blob = await response.blob();
-            file = new File([blob], fileName || "RYAN.png", {
-              type: mimeType || blob.type || "image/png",
-              lastModified: Date.now()
-            });
-          } catch (error) {
-            return { ok: false, message: "Could not read saved character reference: " + (error?.message || String(error)) };
-          }
-
-          const transfer = new DataTransfer();
-          transfer.items.add(file);
-          transfer.setData("text/plain", file.name);
-          const eventOptions = { bubbles: true, cancelable: true, composed: true, dataTransfer: transfer };
-          try {
-            promptBox.dispatchEvent(new DragEvent("dragenter", eventOptions));
-            promptBox.dispatchEvent(new DragEvent("dragover", eventOptions));
-            promptBox.dispatchEvent(new DragEvent("drop", eventOptions));
-          } catch (error) {
-            return { ok: false, message: "Flow did not accept the reference drop event: " + (error?.message || String(error)) };
-          }
-
-          const deadline = Date.now() + 12000;
-          while (Date.now() < deadline) {
-            const added = composerImages().filter(img => !beforeImages.has(img.currentSrc || img.src));
-            if (added.length > 0) return { ok: true, message: "Reference image appeared in the Flow prompt." };
-            await sleep(300);
-          }
-          return {
-            ok: false,
-            message: "Flow did not confirm the dropped reference image. Queue stopped safely; no image was generated."
-          };
-        },
-        args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
-      });
-      const result = attachResult?.[0]?.result;
-      if (!result?.ok) throw new Error(result?.message || "Character reference attachment failed.");
-    }
     const snap = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>[...document.images].map(i=>i.currentSrc||i.src).filter(Boolean)});
     const oldSources = snap?.[0]?.result || [];
     const prep = await chrome.scripting.executeScript({
@@ -111,11 +41,95 @@ document.addEventListener("DOMContentLoaded", async () => {
         const btn=document.querySelector('button[aria-label="Start generation"]');
         if(!btn||btn.disabled||btn.getAttribute("aria-disabled")==="true") return {ok:false,message:"Flow Generate button is unavailable."};
         btn.scrollIntoView({block:"center"}); await new Promise(r=>setTimeout(r,200));
-        const r=btn.getBoundingClientRect(); return {ok:true,x:r.left+r.width/2,y:r.top+r.height/2};
+        const r=btn.getBoundingClientRect(), pr=box.getBoundingClientRect(); return {ok:true,x:r.left+r.width/2,y:r.top+r.height/2,dropX:pr.left+Math.min(pr.width-20,Math.max(40,pr.width*0.55)),dropY:pr.top+pr.height/2};
       },args:[item.prompt]
     });
     const point=prep?.[0]?.result;
     if(!point?.ok) throw new Error(point?.message||"Could not prepare prompt.");
+    if (reference?.dataUrl) {
+      setStatus("Prompt "+String(index+1).padStart(3,"0")+": preparing saved RYAN reference for direct Flow drop...");
+      let tempDownloadId = null;
+      let tempFilePath = null;
+      let debuggerAttached = false;
+      try {
+        const refType = String(reference.type || "").toLowerCase();
+        const ext = refType.includes("jpeg") || refType.includes("jpg") ? "jpg" : refType.includes("webp") ? "webp" : "png";
+        tempDownloadId = await chrome.downloads.download({
+          url: reference.dataUrl,
+          filename: "__RYAN_FLOW_TEMP__/ryan_character_reference_"+Date.now()+"."+ext,
+          conflictAction: "uniquify",
+          saveAs: false
+        });
+        const deadline = Date.now()+20000;
+        while(Date.now()<deadline) {
+          const items = await chrome.downloads.search({id:tempDownloadId});
+          const item = items && items[0];
+          if(item?.state==="complete") { tempFilePath=item.filename; break; }
+          if(item?.state==="interrupted") throw new Error("Chrome could not prepare the saved reference image file.");
+          await new Promise(r=>setTimeout(r,250));
+        }
+        if(!tempFilePath) throw new Error("Timed out preparing the saved reference image for Flow.");
+        const beforeAttach = await chrome.scripting.executeScript({
+          target:{tabId:tab.id},
+          func:()=>{
+            const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+            if(!box) return {ok:false};
+            let node=box; const imgs=[];
+            for(let d=0;d<8&&node;d++,node=node.parentElement) for(const img of node.querySelectorAll("img")) {
+              if(img.complete&&img.naturalWidth>0) imgs.push(img.currentSrc||img.src);
+            }
+            return {ok:true,images:imgs};
+          }
+        });
+        const before = beforeAttach?.[0]?.result;
+        if(!before?.ok) throw new Error("Flow prompt box disappeared before reference attachment.");
+        await chrome.debugger.attach({tabId:tab.id},"1.3");
+        debuggerAttached = true;
+        const dragData = {items:[],files:[tempFilePath],dragOperationsMask:1};
+        for (const type of ["dragEnter","dragOver","drop"]) {
+          await chrome.debugger.sendCommand({tabId:tab.id},"Input.dispatchDragEvent",{
+            type,x:point.dropX,y:point.dropY,data:dragData
+          });
+          await new Promise(r=>setTimeout(r,type==="drop"?1200:180));
+        }
+        await chrome.debugger.detach({tabId:tab.id});
+        debuggerAttached = false;
+        const verified = await chrome.scripting.executeScript({
+          target:{tabId:tab.id},
+          func:async oldImages=>{
+            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+            const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+            if(!box) return {ok:false,message:"Flow prompt box disappeared after dropping the reference."};
+            const collect=()=>{
+              let node=box; const imgs=[];
+              for(let d=0;d<8&&node;d++,node=node.parentElement) for(const img of node.querySelectorAll("img")) {
+                const r=img.getBoundingClientRect(),s=getComputedStyle(img);
+                if(img.complete&&img.naturalWidth>0&&r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden") imgs.push(img.currentSrc||img.src);
+              }
+              return [...new Set(imgs)];
+            };
+            const old=new Set(oldImages||[]);
+            const until=Date.now()+12000;
+            while(Date.now()<until){
+              if(collect().some(src=>!old.has(src))) return {ok:true};
+              await sleep(300);
+            }
+            return {ok:false,message:"Flow did not show the RYAN reference in the prompt after the real file drop. Generation was cancelled."};
+          },
+          args:[before.images||[]]
+        });
+        const result=verified?.[0]?.result;
+        if(!result?.ok) throw new Error(result?.message||"RYAN reference attachment could not be verified.");
+      } finally {
+        if(debuggerAttached) try { await chrome.debugger.detach({tabId:tab.id}); } catch(_) {}
+        if(tempDownloadId!==null) {
+          try { await chrome.downloads.removeFile(tempDownloadId); } catch(_) {}
+          try { await chrome.downloads.erase({id:tempDownloadId}); } catch(_) {}
+        }
+      }
+    } else {
+      throw new Error("No saved RYAN character reference found. Generation was cancelled.");
+    }
     await chrome.tabs.update(tab.id,{active:true});
     if(tab.windowId!==undefined) await chrome.windows.update(tab.windowId,{focused:true});
     let attached=false;
