@@ -299,28 +299,6 @@ document.addEventListener("DOMContentLoaded", async () => {
               return hasIcon && nearPrompt;
             }) || null;
           }
-          const actionButton = namedGenerateButton || null;
-            const label = [
-              button.innerText,
-              button.getAttribute("aria-label"),
-              button.getAttribute("title"),
-              button.getAttribute("data-tooltip")
-            ].filter(Boolean).join(" ").toLowerCase();
-            return /^(generate|generate image|submit|send)$/i.test(label.trim());
-          });
-          let arrowActionButton = null;
-          if (fields.length) {
-            const fieldRect = fields[0].getBoundingClientRect();
-            arrowActionButton = buttons.find(button => {
-              const rect = button.getBoundingClientRect();
-              const hasIcon = !!button.querySelector("svg");
-              const nearPrompt = rect.left >= fieldRect.left - 40 &&
-                rect.right <= fieldRect.right + 80 &&
-                rect.top >= fieldRect.top - 100 &&
-                rect.bottom <= fieldRect.bottom + 120;
-              return hasIcon && nearPrompt;
-            }) || null;
-          }
           const actionButton = namedGenerateButton || arrowActionButton;
           return {
             pageTitle: document.title,
