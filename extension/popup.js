@@ -394,20 +394,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             return { ok: false, message: "Prompt entered, but Flow still keeps Generate disabled. Check Flow's selected model, quota, and project state.", visibleText };
           }
           refreshedGenerateButton.scrollIntoView({ block: "center", inline: "center" });
-          refreshedGenerateButton.focus();
-          const form = refreshedGenerateButton.closest("form");
-          if (form && typeof form.requestSubmit === "function") {
-            form.requestSubmit(refreshedGenerateButton);
-          } else {
-            refreshedGenerateButton.click();
-          }
-          await new Promise(resolve => setTimeout(resolve, 700));
+          await new Promise(resolve => setTimeout(resolve, 250));
+          // Flow's UI listens to the button's own click handler; requestSubmit()
+          // can bypass that handler, so invoke the actual button click directly.
+          refreshedGenerateButton.click();
+          await new Promise(resolve => setTimeout(resolve, 1200));
           return {
             ok: true,
-            message: "Prompt entered and Flow generation action submitted. Check the Flow page for generation.",
+            message: "Prompt entered and a direct click was sent to Flow's Start generation button. Verify the Flow page.",
             inserted,
             visibleText,
-            submitMethod: form && typeof form.requestSubmit === "function" ? "form.requestSubmit" : "button.click"
+            submitMethod: "button.click"
           };
         },
         args: [firstPrompt]
