@@ -305,11 +305,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("autoOff").classList.toggle("active", !autoDownload);
     setSegmentButtons(".refresh-choice", refreshEvery, "value");
 
-    if (characterReference) {
-      $("referenceStatus").textContent =
-        "Saved character reference: " + characterReference.name + ". It will be associated with every loaded prompt.";
-    }
+    renderReferenceStatus();
     renderQueue();
+  }
+
+  function renderReferenceStatus() {
+    const target = $("referenceStatus");
+    target.replaceChildren();
+    if (!characterReference?.dataUrl) {
+      target.textContent = "No character reference selected.";
+      return;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "reference-preview";
+    const preview = document.createElement("img");
+    preview.src = characterReference.dataUrl;
+    preview.alt = "Saved RYAN character reference";
+    const label = document.createElement("span");
+    label.textContent = "Saved reference: " + (characterReference.name || "Character image");
+    wrap.append(preview, label);
+    target.appendChild(wrap);
   }
 
   function renderQueue() {
@@ -323,7 +338,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference will be attached to Flow before each generation.":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";
+      if(characterReference?.dataUrl){
+        const preview=document.createElement("img");preview.src=characterReference.dataUrl;preview.alt="Saved RYAN character reference";
+        const label=document.createElement("span");label.textContent="Saved character reference · "+(characterReference.name||"Reference image");
+        ref.append(preview,label);
+      }else{ref.textContent="Character reference: none";}
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
@@ -374,7 +394,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const file = event.target.files && event.target.files[0];
     if (!file) {
       characterReference = null;
-      $("referenceStatus").textContent = "No character reference selected.";
+      renderReferenceStatus();
       return;
     }
     if (!file.type.startsWith("image/")) {
@@ -391,8 +411,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const dataUrl = await readFileAsDataURL(file);
       characterReference = { name: file.name, type: file.type, dataUrl };
       await chrome.storage.local.set({ characterReference });
-      $("referenceStatus").textContent =
-        "Selected and saved: " + file.name + ". This image will be attached to every prompt when you load the queue.";
+      renderReferenceStatus();
       setStatus("Character reference saved.");
       renderQueue();
     } catch (error) {
