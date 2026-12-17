@@ -47,86 +47,76 @@ document.addEventListener("DOMContentLoaded", async () => {
     const point=prep?.[0]?.result;
     if(!point?.ok) throw new Error(point?.message||"Could not prepare prompt.");
     if (reference?.dataUrl) {
-      setStatus("Prompt "+String(index+1).padStart(3,"0")+": preparing saved RYAN reference for direct Flow drop...");
-      let tempDownloadId = null;
-      let tempFilePath = null;
-      let debuggerAttached = false;
-      try {
-        const refType = String(reference.type || "").toLowerCase();
-        const ext = refType.includes("jpeg") || refType.includes("jpg") ? "jpg" : refType.includes("webp") ? "webp" : "png";
-        tempDownloadId = await chrome.downloads.download({
-          url: reference.dataUrl,
-          filename: "__RYAN_FLOW_TEMP__/ryan_character_reference_"+Date.now()+"."+ext,
-          conflictAction: "uniquify",
-          saveAs: false
-        });
-        const deadline = Date.now()+20000;
-        while(Date.now()<deadline) {
-          const items = await chrome.downloads.search({id:tempDownloadId});
-          const item = items && items[0];
-          if(item?.state==="complete") { tempFilePath=item.filename; break; }
-          if(item?.state==="interrupted") throw new Error("Chrome could not prepare the saved reference image file.");
-          await new Promise(r=>setTimeout(r,250));
-        }
-        if(!tempFilePath) throw new Error("Timed out preparing the saved reference image for Flow.");
-        const beforeAttach = await chrome.scripting.executeScript({
-          target:{tabId:tab.id},
-          func:()=>{
-            const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-            if(!box) return {ok:false};
-            let node=box; const imgs=[];
-            for(let d=0;d<8&&node;d++,node=node.parentElement) for(const img of node.querySelectorAll("img")) {
-              if(img.complete&&img.naturalWidth>0) imgs.push(img.currentSrc||img.src);
-            }
-            return {ok:true,images:imgs};
-          }
-        });
-        const before = beforeAttach?.[0]?.result;
-        if(!before?.ok) throw new Error("Flow prompt box disappeared before reference attachment.");
-        await chrome.debugger.attach({tabId:tab.id},"1.3");
-        debuggerAttached = true;
-        const dragData = {items:[],files:[tempFilePath],dragOperationsMask:1};
-        for (const type of ["dragEnter","dragOver","drop"]) {
-          await chrome.debugger.sendCommand({tabId:tab.id},"Input.dispatchDragEvent",{
-            type,x:point.dropX,y:point.dropY,data:dragData
-          });
-          await new Promise(r=>setTimeout(r,type==="drop"?1200:180));
-        }
-        await chrome.debugger.detach({tabId:tab.id});
-        debuggerAttached = false;
-        const verified = await chrome.scripting.executeScript({
-          target:{tabId:tab.id},
-          func:async oldImages=>{
-            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-            const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-            if(!box) return {ok:false,message:"Flow prompt box disappeared after dropping the reference."};
-            const collect=()=>{
-              let node=box; const imgs=[];
-              for(let d=0;d<8&&node;d++,node=node.parentElement) for(const img of node.querySelectorAll("img")) {
-                const r=img.getBoundingClientRect(),s=getComputedStyle(img);
-                if(img.complete&&img.naturalWidth>0&&r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden") imgs.push(img.currentSrc||img.src);
+      setStatus("Prompt "+String(index+1).padStart(3,"0")+": automatically sending saved RYAN reference to Flow...");
+      const attached = await chrome.scripting.executeScript({
+        target:{tabId:tab.id},
+        func:async ({dataUrl,fileName,mimeType})=>{
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const visible=el=>{
+            const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+            return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";
+          };
+          const box=()=>document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          const collect=()=>{
+            const b=box(); if(!b) return [];
+            let node=b,imgs=[];
+            for(let d=0;d<10&&node;d++,node=node.parentElement)
+              for(const img of node.querySelectorAll("img")){
+                const r=img.getBoundingClientRect(),st=getComputedStyle(img);
+                if(img.complete&&img.naturalWidth>0&&r.width>0&&r.height>0&&st.display!=="none"&&st.visibility!=="hidden")
+                  imgs.push(img.currentSrc||img.src);
               }
-              return [...new Set(imgs)];
-            };
-            const old=new Set(oldImages||[]);
-            const until=Date.now()+12000;
-            while(Date.now()<until){
-              if(collect().some(src=>!old.has(src))) return {ok:true};
-              await sleep(300);
-            }
-            return {ok:false,message:"Flow did not show the RYAN reference in the prompt after the real file drop. Generation was cancelled."};
-          },
-          args:[before.images||[]]
-        });
-        const result=verified?.[0]?.result;
-        if(!result?.ok) throw new Error(result?.message||"RYAN reference attachment could not be verified.");
-      } finally {
-        if(debuggerAttached) try { await chrome.debugger.detach({tabId:tab.id}); } catch(_) {}
-        if(tempDownloadId!==null) {
-          try { await chrome.downloads.removeFile(tempDownloadId); } catch(_) {}
-          try { await chrome.downloads.erase({id:tempDownloadId}); } catch(_) {}
-        }
-      }
+            return [...new Set(imgs)];
+          };
+          const before=collect();
+          const addButton=[...document.querySelectorAll("button,[role=button]")].find(el=>
+            visible(el)&&/add ingredients to the prompt box/i.test([
+              el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText
+            ].filter(Boolean).join(" ")));
+          if(addButton){addButton.click();await sleep(350);}
+          const uploadChoice=[...document.querySelectorAll("button,[role=button],[role=menuitem], [role=option]")].find(el=>
+            visible(el)&&/^(upload media|upload image|upload file|upload)$/i.test(
+              (el.innerText||el.textContent||el.getAttribute("aria-label")||"").trim()));
+          if(uploadChoice){uploadChoice.click();await sleep(450);}
+          let input=null;
+          const deadline=Date.now()+7000;
+          while(Date.now()<deadline){
+            input=[...document.querySelectorAll('input[type="file"]')].find(el=>{
+              const accept=(el.getAttribute("accept")||"").toLowerCase();
+              return !accept||accept.includes("image")||accept.includes("*");
+            });
+            if(input) break;
+            await sleep(200);
+          }
+          if(!input) return {ok:false,message:"Flow's image-upload input did not appear after opening its automatic Add ingredients menu."};
+          try{
+            const comma=dataUrl.indexOf(",");
+            const meta=dataUrl.slice(0,comma);
+            const raw=atob(dataUrl.slice(comma+1));
+            const bytes=new Uint8Array(raw.length);
+            for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+            const type=mimeType||((meta.match(/^data:([^;]+)/)||[])[1])||"image/png";
+            const file=new File([bytes],fileName||"ryan-character-reference.png",{type});
+            const transfer=new DataTransfer();
+            transfer.items.add(file);
+            input.files=transfer.files;
+            input.dispatchEvent(new Event("input",{bubbles:true}));
+            input.dispatchEvent(new Event("change",{bubbles:true}));
+          }catch(e){return {ok:false,message:"Could not pass the saved reference image into Flow's upload control: "+(e.message||String(e))};}
+          const verifyUntil=Date.now()+15000;
+          while(Date.now()<verifyUntil){
+            const now=collect();
+            if(now.some(src=>!before.includes(src))) return {ok:true};
+            const text=(box()?.parentElement?.parentElement?.innerText||"").toLowerCase();
+            if(/uploading|processing/.test(text)) await sleep(500);
+            else await sleep(300);
+          }
+          return {ok:false,message:"Flow did not confirm the saved RYAN reference after automatic upload. Generation was cancelled."};
+        },
+        args:[{dataUrl:reference.dataUrl,fileName:reference.name||"ryan-character-reference.png",mimeType:reference.type||"image/png"}]
+      });
+      const result=attached?.[0]?.result;
+      if(!result?.ok) throw new Error(result?.message||"Saved RYAN reference could not be attached automatically.");
     } else {
       throw new Error("No saved RYAN character reference found. Generation was cancelled.");
     }
