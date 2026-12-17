@@ -5,8 +5,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   let characterReference = null;
   let autoDownload = true;
   let refreshEvery = "off";
+  const settingDefaults = {
+    model: "nano-banana-3",
+    aspectRatio: "16:9",
+    imagesPerPrompt: "1",
+    imageQuality: "standard",
+    generationSpeed: "balanced"
+  };
+  const generationSettings = { ...settingDefaults };
 
   function setStatus(message) { status.textContent = message; }
+
+  function setChoice(group, value) {
+    generationSettings[group] = String(value);
+    const container = document.querySelector('[data-setting="' + group + '"]');
+    if (!container) return;
+    container.querySelectorAll("button[data-value]").forEach(button => {
+      button.classList.toggle("active", button.dataset.value === String(value));
+    });
+  }
 
   function setSegmentButtons(selector, activeValue, dataKey) {
     document.querySelectorAll(selector).forEach(button => {
@@ -24,22 +41,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function saveSettings() {
-    const settings = {
+    await chrome.storage.local.set({
+      ...generationSettings,
       destinationFolder: $("folderName").value.trim(),
       autoDownload,
       refreshEvery,
       promptDraft: $("prompts").value,
       promptQueue: queue,
       characterReference
-    };
-    await chrome.storage.local.set(settings);
+    });
     setStatus("Settings and current queue saved.");
   }
 
   async function loadSettings() {
     const saved = await chrome.storage.local.get([
-      "destinationFolder", "autoDownload", "refreshEvery",
-      "promptDraft", "promptQueue", "characterReference"
+      ...Object.keys(settingDefaults), "destinationFolder", "autoDownload",
+      "refreshEvery", "promptDraft", "promptQueue", "characterReference"
     ]);
     $("folderName").value = saved.destinationFolder || "";
     $("prompts").value = saved.promptDraft || "";
@@ -48,6 +65,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     characterReference = saved.characterReference || null;
     queue = Array.isArray(saved.promptQueue) ? saved.promptQueue : [];
 
+    Object.keys(settingDefaults).forEach(key => {
+      setChoice(key, saved[key] !== undefined ? saved[key] : settingDefaults[key]);
+    });
     $("autoOn").classList.toggle("active", autoDownload);
     $("autoOff").classList.toggle("active", !autoDownload);
     setSegmentButtons(".refresh-choice", refreshEvery, "value");
@@ -63,7 +83,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const list = $("queueList");
     $("queueCount").textContent = "(" + queue.length + ")";
     list.replaceChildren();
-
     if (!queue.length) {
       const empty = document.createElement("p");
       empty.className = "note";
@@ -71,17 +90,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       list.appendChild(empty);
       return;
     }
-
     queue.forEach((item, index) => {
       const card = document.createElement("article");
       card.className = "queue-item";
-
       const top = document.createElement("div");
       top.className = "queue-top";
       const number = document.createElement("span");
       number.className = "queue-number";
       number.textContent = "Prompt " + String(index + 1).padStart(3, "0");
-
       const remove = document.createElement("button");
       remove.className = "secondary small-button";
       remove.type = "button";
@@ -93,23 +109,28 @@ document.addEventListener("DOMContentLoaded", async () => {
         setStatus("Prompt removed from queue.");
       });
       top.append(number, remove);
-
       const prompt = document.createElement("div");
       prompt.className = "queue-prompt";
       prompt.textContent = item.prompt;
-
       const ref = document.createElement("div");
       ref.className = "queue-ref";
       ref.textContent = item.characterReference
         ? "Character reference attached: " + item.characterReference.name
         : "Character reference: none";
-
       card.append(top, prompt, ref);
       list.appendChild(card);
     });
   }
 
   await loadSettings();
+
+  document.querySelectorAll("[data-setting] button[data-value]").forEach(button => {
+    button.addEventListener("click", () => {
+      const group = button.closest("[data-setting]").dataset.setting;
+      setChoice(group, button.dataset.value);
+      setStatus(group + " selected: " + button.textContent.trim() + ". Save settings to keep it.");
+    });
+  });
 
   $("settingsToggle").addEventListener("click", () => {
     const panel = $("settingsPanel");
@@ -158,7 +179,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       event.target.value = "";
       return;
     }
-
     try {
       const dataUrl = await readFileAsDataURL(file);
       characterReference = { name: file.name, type: file.type, dataUrl };
@@ -177,10 +197,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("loadPrompts").addEventListener("click", async () => {
-    const prompts = $("prompts").value
-      .split(/\r?\n/)
-      .map(prompt => prompt.trim())
-      .filter(Boolean);
+    const prompts = $("prompts").value.split(/\r?\n/).map(prompt => prompt.trim()).filter(Boolean);
     queue = prompts.map(prompt => ({
       prompt,
       characterReference: characterReference
