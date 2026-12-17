@@ -227,6 +227,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  $("testFlow").addEventListener("click", async () => {
+    setStatus("Checking Google Flow connection...");
+    try {
+      const tabs = await chrome.tabs.query({ url: "https://labs.google/fx/tools/flow*" });
+      if (!tabs.length) {
+        setStatus("Google Flow tab not found. Open Flow first, then test again.");
+        return;
+      }
+      const result = await chrome.tabs.sendMessage(tabs[0].id, { action: "RYAN_FLOW_TEST" });
+      if (!result || !result.connected) {
+        setStatus("Could not verify the Flow page connection.");
+        return;
+      }
+      setStatus("Flow connected. Prompt box: " + (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
+        ". Generate button: " + (result.generateButtonFound ? "FOUND" : "NOT FOUND") + ".");
+    } catch (error) {
+      setStatus("Flow connection test failed. Reload the Flow tab and try again. " + error.message);
+    }
+  });
+
   $("startQueue").addEventListener("click", async () => {
     await saveSettings();
     if (!queue.length) {
