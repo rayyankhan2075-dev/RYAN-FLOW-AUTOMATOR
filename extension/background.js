@@ -34,7 +34,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         .trim();
 
       const folder = clean(message.folder) || "RYAN FLOW OUTPUT";
-      const filename = clean(message.filename) || "image.webp";
+      const filename = clean(message.filename) || "image.jpg";
       const relativePath = folder + "/" + filename;
 
       pendingImageNames.set(message.url, relativePath);
