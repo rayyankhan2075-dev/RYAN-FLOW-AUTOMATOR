@@ -3,33 +3,18 @@ chrome.sidePanel.setPanelBehavior({
   openPanelOnActionClick: true
 });
 
-// Automatic sequential download numbering
-let downloadQueue = Promise.resolve();
 
-chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
-  downloadQueue = downloadQueue.then(async () => {
-    try {
-      const saved = await chrome.storage.local.get("nextDownloadNumber");
-      const number = saved.nextDownloadNumber || 1;
-
-      const originalName = downloadItem.filename.split(/[\\\\/]/).pop();
-      const extension = originalName.includes(".")
-        ? originalName.split(".").pop()
-        : "file";
-
-      const paddedNumber = String(number).padStart(3, "0");
-
-      await chrome.storage.local.set({
-        nextDownloadNumber: number + 1
-      });
-
-      suggest({
-        filename: `RYAN FLOW OUTPUT/${paddedNumber}.${extension}`,
-        conflictAction: "uniquify"
-      });
-    } catch (error) {
-      console.error("Download naming error:", error);
-      suggest();
-    }
-  });
+chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+  if(message?.action!=="RYAN_DOWNLOAD_IMAGE") return;
+  (async()=>{
+    try{
+      if(!message.url||!/^https?:/i.test(message.url)) throw new Error("Image URL is not a direct HTTP(S) URL.");
+      const clean=s=>String(s||"").replace(/[\\\\/:*?"<>|]/g,"-").trim();
+      const folder=clean(message.folder)||"RYAN FLOW OUTPUT";
+      const filename=clean(message.filename)||"image.png";
+      const id=await chrome.downloads.download({url:message.url,filename:folder+"/"+filename,conflictAction:"uniquify",saveAs:false});
+      sendResponse({ok:true,downloadId:id});
+    }catch(e){sendResponse({ok:false,error:e.message||String(e)});}
+  })();
+  return true;
 });
