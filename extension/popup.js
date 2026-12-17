@@ -81,21 +81,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             return null;
           };
 
-          // The gallery asset is reused after its first upload.
+          // First look for Flow's file input WITHOUT clicking "Upload media".
+          // Clicking that menu item opens the Chromebook's native file picker, which
+          // page JavaScript cannot operate. If Flow has already mounted its hidden
+          // input, populate it directly and let Flow's change handler upload the file.
           let asset = findRyanAsset();
           if (!asset) {
-            const uploadButton = findControl(/upload media/i);
-            if (!uploadButton) {
-              const diagnostic = visibleControls().map(textOf).filter(Boolean).slice(-30);
-              return { ok: false, message: "Flow opened its attachment picker, but Upload media was not found. Visible: " + JSON.stringify(diagnostic) };
-            }
-            click(uploadButton);
-            await sleep(700);
-
             const inputs = [...document.querySelectorAll('input[type="file"]')]
               .filter(input => !input.disabled && (!input.accept || /image|\*/i.test(input.accept)));
             const fileInput = inputs[inputs.length - 1];
-            if (!fileInput) return { ok: false, message: "Upload media opened, but Flow's image file input was not available." };
+            if (!fileInput) {
+              return {
+                ok: false,
+                message: "Flow has not exposed an image upload input yet. I stopped before opening the Chromebook file picker. The current Flow page requires a different upload method; no prompt was generated."
+              };
+            }
 
             try {
               const blob = await (await fetch(dataUrl)).blob();
