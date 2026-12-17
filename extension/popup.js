@@ -258,14 +258,41 @@ document.addEventListener("DOMContentLoaded", async () => {
           };
           const fields = [...document.querySelectorAll(
             'textarea, input:not([type="file"]), [contenteditable="true"], [role="textbox"]'
-          )];
-          const buttons = [...document.querySelectorAll("button")];
+          )].filter(visible);
+          const buttons = [...document.querySelectorAll(
+            'button, [role="button"]'
+          )].filter(visible);
+          const namedGenerateButton = buttons.find(button => {
+            const label = [
+              button.innerText,
+              button.getAttribute("aria-label"),
+              button.getAttribute("title"),
+              button.getAttribute("data-tooltip")
+            ].filter(Boolean).join(" ").toLowerCase();
+            return /generate|create|submit|send prompt/i.test(label);
+          });
+          let arrowActionButton = null;
+          if (fields.length) {
+            const fieldRect = fields[0].getBoundingClientRect();
+            arrowActionButton = buttons.find(button => {
+              const rect = button.getBoundingClientRect();
+              const hasIcon = !!button.querySelector("svg");
+              const nearPrompt = rect.left >= fieldRect.left - 40 &&
+                rect.right <= fieldRect.right + 80 &&
+                rect.top >= fieldRect.top - 100 &&
+                rect.bottom <= fieldRect.bottom + 120;
+              return hasIcon && nearPrompt;
+            }) || null;
+          }
+          const actionButton = namedGenerateButton || arrowActionButton;
           return {
             pageTitle: document.title,
-            promptBoxFound: fields.some(visible),
-            generateButtonFound: buttons.some(button =>
-              visible(button) && /generate/i.test(button.innerText.trim())
-            )
+            promptBoxFound: fields.length > 0,
+            generateButtonFound: !!actionButton,
+            buttonDetection: namedGenerateButton ? "label" : arrowActionButton ? "near-prompt-arrow-icon" : "not-found",
+            buttonLabel: actionButton
+              ? (actionButton.getAttribute("aria-label") || actionButton.getAttribute("title") || actionButton.innerText.trim() || "icon-only button")
+              : ""
           };
         }
       });
@@ -276,7 +303,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       showResult("Connection successful. Prompt box: " +
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
-        " | Generate button: " + (result.generateButtonFound ? "FOUND" : "NOT FOUND") + ".");
+        " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") + ".");
     } catch (error) {
       showResult("Connection test error: " + (error && error.message ? error.message : String(error)));
     } finally {
