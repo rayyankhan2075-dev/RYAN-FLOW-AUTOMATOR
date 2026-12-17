@@ -2,21 +2,30 @@
 
 ## Mandatory generation-settings priority
 
-**The extension is the single source of truth for image-generation settings.** Google Flow's currently selected website settings must never override the values selected inside RYAN FLOW AUTOMATOR.
+**The extension is the source of truth for Model, Aspect Ratio and Images per Prompt.** Google Flow's previously selected website settings must not override these three extension selections.
 
-Before generating each prompt, the extension must:
-1. Read the selected Model, Aspect Ratio, Images per Prompt, Image Quality, and Generation Speed from the extension.
+Before the Test 1 Prompt action sends a prompt, the extension now attempts to:
+1. Read the selected Model, Aspect Ratio and Images per Prompt from the extension.
 2. Apply those exact values to the active Google Flow project.
-3. Verify that Flow accepted each supported setting.
-4. Only then submit the prompt and start generation.
-5. Stop and report a clear error if a requested setting is unavailable or cannot be verified. Never silently fall back to Flow's previous website selection.
+3. Verify the visible Flow controls match the extension selections.
+4. Only after successful verification, enter the prompt and click Generate.
+5. Stop without sending the prompt if a control cannot be found, selected or verified.
 
-Example: if the extension is set to Nano Banana 3, 16:9, and ×1, it must generate one 16:9 image using Nano Banana 3 even if Flow was previously set to another model, aspect ratio, or ×4.
+Example: if the extension is set to Nano Banana 3, 16:9 and ×1, it must first apply and verify those settings in Flow, even if Flow was previously set to another model, aspect ratio or ×4.
 
-The same rule applies to every prompt in the queue. The extension's selected settings must be reapplied whenever needed so a website-side setting change cannot silently alter output.
+**Important:** The new settings synchronization code has been committed but has not yet been verified against a live Flow session. Its selectors and menu interactions must be tested by the user before treating it as working.
+
+## Flow settings not currently available
+
+The inspected Flow settings menu did not expose Image Quality (Standard / 2K upscale) or Generation Speed (Slow / Balanced / Fast / Custom) controls. Those two extension preferences cannot currently be applied or verified in Flow. Do not claim they control the generated image until Flow exposes matching controls or a separate supported implementation is added.
 
 ## Current implementation status
 
-The extension currently saves these settings in its UI, but it does **not yet** synchronize all of them with Flow. Therefore, the Test 1 Prompt action is intentionally blocked until the settings synchronization is implemented and verified. Do not remove this safety block by simply clicking Flow's Generate button; first implement and test the actual setting controls.
+- Extension settings UI and local saving: implemented.
+- Model, aspect ratio and image-count synchronization: code added; live verification pending.
+- Character-reference uploading into Flow: not implemented.
+- Full prompt queue automation: not implemented.
+- Image-quality and generation-speed synchronization: unavailable in the inspected Flow UI.
+- Per-prompt file naming such as 001_v1, 001_v2: not fully implemented or verified.
 
-Character-reference uploading, full queue automation, image-quality/speed controls, and per-prompt file naming also require implementation and verification.
+Never silently fall back to Flow's previous website settings when an extension-selected setting cannot be applied or verified.
