@@ -300,8 +300,18 @@ document.addEventListener("DOMContentLoaded", async () => {
             }) || null;
           }
           const actionButton = namedGenerateButton || arrowActionButton;
+          const active = document.activeElement;
+          const activeElementInfo = active ? {
+            tag: active.tagName,
+            role: active.getAttribute("role") || "",
+            ariaLabel: active.getAttribute("aria-label") || "",
+            title: active.getAttribute("title") || "",
+            text: (active.innerText || active.textContent || "").trim().slice(0, 60),
+            html: active.outerHTML.slice(0, 350)
+          } : null;
           return {
             pageTitle: document.title,
+            activeElementInfo,
             promptBoxFound: fields.length > 0,
             generateButtonFound: !!actionButton,
             buttonDetection: namedGenerateButton ? "label" : arrowActionButton ? "near-prompt-arrow-icon" : "not-found",
@@ -320,7 +330,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       showResult("Connection successful. Prompt box: " +
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
         " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
-        (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") + ".");
+        (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") +
+        (result.activeElementInfo ? " | Focused element: " + result.activeElementInfo.tag +
+          " | role: " + result.activeElementInfo.role +
+          " | aria-label: " + result.activeElementInfo.ariaLabel +
+          " | title: " + result.activeElementInfo.title +
+          " | text: " + result.activeElementInfo.text +
+          " | HTML: " + result.activeElementInfo.html : " | Focused element: unavailable") + ".");
     } catch (error) {
       showResult("Connection test error: " + (error && error.message ? error.message : String(error)));
     } finally {
