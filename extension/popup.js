@@ -268,6 +268,43 @@ document.addEventListener("DOMContentLoaded", async () => {
               button.getAttribute("aria-label"),
               button.getAttribute("title"),
               button.getAttribute("data-tooltip")
+            ].filter(Boolean).join(" ").toLowerCase().trim();
+            return /^(generate|generate image|submit|send)$/i.test(label);
+          });
+          const focusable = [...document.querySelectorAll(
+            'button, [role="button"], input:not([type="hidden"]):not([type="file"]), textarea, [contenteditable="true"], select, a[href], [tabindex]:not([tabindex="-1"])'
+          )].filter(element => visible(element) && !element.disabled);
+          const promptIndex = fields.length ? focusable.indexOf(fields[0]) : -1;
+          const nextTabStops = promptIndex >= 0
+            ? focusable.slice(promptIndex + 1, promptIndex + 8).map((element, index) => {
+                const label = [
+                  element.innerText,
+                  element.getAttribute("aria-label"),
+                  element.getAttribute("title"),
+                  element.getAttribute("data-tooltip")
+                ].filter(Boolean).join(" ").trim();
+                return (index + 1) + ": " + (label || element.tagName.toLowerCase() + (element.querySelector("svg") ? " (icon)" : ""));
+              })
+            : [];
+          let arrowActionButton = null;
+          if (fields.length) {
+            const fieldRect = fields[0].getBoundingClientRect();
+            arrowActionButton = buttons.find(button => {
+              const rect = button.getBoundingClientRect();
+              const hasIcon = !!button.querySelector("svg");
+              const nearPrompt = rect.left >= fieldRect.left - 40 &&
+                rect.right <= fieldRect.right + 80 &&
+                rect.top >= fieldRect.top - 100 &&
+                rect.bottom <= fieldRect.bottom + 120;
+              return hasIcon && nearPrompt;
+            }) || null;
+          }
+          const actionButton = namedGenerateButton || null;
+            const label = [
+              button.innerText,
+              button.getAttribute("aria-label"),
+              button.getAttribute("title"),
+              button.getAttribute("data-tooltip")
             ].filter(Boolean).join(" ").toLowerCase();
             return /^(generate|generate image|submit|send)$/i.test(label.trim());
           });
@@ -292,7 +329,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             buttonDetection: namedGenerateButton ? "label" : arrowActionButton ? "near-prompt-arrow-icon" : "not-found",
             buttonLabel: actionButton
               ? (actionButton.getAttribute("aria-label") || actionButton.getAttribute("title") || actionButton.innerText.trim() || "icon-only button")
-              : ""
+              : "",
+            nextTabStops
           };
         }
       });
