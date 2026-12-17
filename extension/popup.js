@@ -24,11 +24,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
 
-    // Upload the saved character reference to Flow for every prompt.
+    // Attach the saved character reference through the Image composer:
+    // prompt-box + button -> asset picker -> Upload media -> file input.
     const savedReference = await chrome.storage.local.get("characterReference");
     const reference = savedReference.characterReference;
     if (reference?.dataUrl) {
-      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": attaching character reference...");
+      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": attaching RYAN reference in Image mode...");
       const attachResult = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: async ({ dataUrl, fileName, mimeType }) => {
@@ -38,64 +39,75 @@ document.addEventListener("DOMContentLoaded", async () => {
             return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
           };
           const clean = v => String(v || "").replace(/\\s+/g, " ").trim().toLowerCase();
-          const beforeImages = new Set([...document.images].map(img => img.currentSrc || img.src));
-          const addButton = [...document.querySelectorAll("button,[role='button']")].find(el => {
-            if (!visible(el)) return false;
-            const label = clean([el.getAttribute("aria-label"), el.getAttribute("title"), el.innerText, el.textContent].join(" "));
-            return label.includes("add ingredients") || label.includes("add ingredient") || label.includes("add image");
-          });
-          if (!addButton) return { ok: false, message: "Flow's 'Add ingredients' control was not found. Reference was not attached; generation stopped." };
-          addButton.click();
+          const box = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          if (!box) return { ok: false, message: "Image prompt box not found. Reference was not attached." };
+
+          // If this same reference is already visible in the Image composer, keep it.
+          const composer = (() => {
+            let node = box;
+            for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
+              if (node.querySelectorAll("img").length) return node;
+            }
+            return box.parentElement?.parentElement || box.parentElement;
+          })();
+          const composerHasImage = () => composer && [...composer.querySelectorAll("img")].some(img =>
+            visible(img) && img.complete && img.naturalWidth > 0
+          );
+          if (composerHasImage()) return { ok: true, message: "Character reference is already attached to the Image composer." };
+
+          // The Image-mode plus control sits immediately to the left of the prompt box.
+          const boxRect = box.getBoundingClientRect();
+          const plus = [...document.querySelectorAll("button,[role='button']")].filter(visible).map(el => {
+            const r = el.getBoundingClientRect();
+            return { el, r, score: Math.abs((r.top + r.height/2) - (boxRect.top + boxRect.height/2)) + Math.abs((r.left + r.width/2) - (boxRect.left - 22)) };
+          }).filter(x =>
+            x.r.right <= boxRect.left + 8 &&
+            x.r.left >= boxRect.left - 90 &&
+            Math.abs((x.r.top + x.r.height/2) - (boxRect.top + boxRect.height/2)) < 65
+          ).sort((a,b)=>a.score-b.score)[0];
+          if (!plus) return { ok: false, message: "Image prompt '+' button was not found. Reference was not attached." };
+          plus.el.click();
           await sleep(700);
 
-          let fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
-            !el.disabled && (!el.accept || /image|\*/i.test(el.accept))
+          // The asset picker shown in Flow contains an explicit Upload media action.
+          const upload = [...document.querySelectorAll("button,[role='button'],[role='menuitem'],label")].find(el =>
+            visible(el) && clean(el.innerText || el.textContent || el.getAttribute("aria-label")) === "upload media"
           );
-          if (!fileInput) {
-            const uploadOption = [...document.querySelectorAll("button,[role='button'],[role='menuitem'],label")].find(el =>
-              visible(el) && /^(upload|upload image|from device|choose file)$/i.test(clean(el.innerText || el.getAttribute("aria-label")))
-            );
-            if (uploadOption) {
-              uploadOption.click();
-              await sleep(500);
-              fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
-                !el.disabled && (!el.accept || /image|\*/i.test(el.accept))
-              );
-            }
-          }
-          if (!fileInput) return { ok: false, message: "Flow opened Add ingredients, but its image-upload input was not found. Reference was not attached; generation stopped." };
+          if (!upload) return { ok: false, message: "Image asset picker opened, but 'Upload media' was not found." };
+          upload.click();
+          await sleep(900);
+
+          // Flow creates/activates its file input after Upload media is selected.
+          let fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
+            !el.disabled && (!el.accept || /image|\\*/i.test(el.accept))
+          );
+          if (!fileInput) return { ok: false, message: "Flow's Upload media action did not expose an image file input." };
 
           try {
             const response = await fetch(dataUrl);
             const blob = await response.blob();
-            const file = new File([blob], fileName || "RYAN-Character-Reference.png", { type: mimeType || blob.type || "image/png" });
+            const file = new File([blob], fileName || "RYAN.png", { type: mimeType || blob.type || "image/png" });
             const transfer = new DataTransfer();
             transfer.items.add(file);
             fileInput.files = transfer.files;
             fileInput.dispatchEvent(new Event("input", { bubbles: true }));
             fileInput.dispatchEvent(new Event("change", { bubbles: true }));
           } catch (error) {
-            return { ok: false, message: "Could not pass the reference image to Flow: " + (error?.message || String(error)) };
+            return { ok: false, message: "Could not send RYAN.png to Flow: " + (error?.message || String(error)) };
           }
 
-          await sleep(1800);
-          if (!fileInput.files || !fileInput.files.length) {
-            return { ok: false, message: "Flow did not accept the character-reference file. Generation stopped." };
-          }
-          const attachedPreview = () => {
-            const newImage = [...document.images].some(img => {
-              const src = img.currentSrc || img.src;
-              return src && !beforeImages.has(src) && visible(img) && img.naturalWidth > 0;
-            });
-            const filenameVisible = (document.body.innerText || "").includes(fileName || "RYAN-Character-Reference.png");
-            return newImage || filenameVisible;
-          };
           const started = Date.now();
-          while (Date.now() - started < 12000) {
-            if (attachedPreview()) return { ok: true, message: "Character reference attached to Flow." };
+          while (Date.now() - started < 15000) {
+            // Flow's uploaded reference appears as a thumbnail attached to the composer.
+            const currentBox = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+            let node = currentBox;
+            for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
+              const thumbs = [...node.querySelectorAll("img")].filter(img => visible(img) && img.complete && img.naturalWidth > 0);
+              if (thumbs.length) return { ok: true, message: "RYAN character reference attached to Image prompt." };
+            }
             await sleep(500);
           }
-          return { ok: false, message: "Flow accepted the file input but no attachment preview was confirmed. Generation stopped to avoid creating an image without the reference." };
+          return { ok: false, message: "Flow did not show the RYAN reference thumbnail in the Image composer. Generation stopped to prevent an unreferenced image." };
         },
         args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
       });
