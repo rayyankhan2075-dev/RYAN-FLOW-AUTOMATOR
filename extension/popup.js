@@ -416,10 +416,105 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  async function applyFlowSettings(tabId) {
+    const modelLabels = {
+      "nano-banana-3": "Nano Banana 3",
+      "nano-banana-2.1": "Nano Banana 2.1",
+      "nano-banana-lite": "Nano Banana Lite"
+    };
+    const modelLabel = modelLabels[generationSettings.model];
+    const desiredRatio = generationSettings.aspectRatio;
+    const desiredCount = String(generationSettings.imagesPerPrompt);
+
+    const injected = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: async ({ modelLabel, desiredRatio, desiredCount }) => {
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const visible = element => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return rect.width > 0 && rect.height > 0 &&
+            style.display !== "none" && style.visibility !== "hidden";
+        };
+        const clean = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const click = async element => {
+          if (!element) return false;
+          element.scrollIntoView({ block: "center", inline: "center" });
+          element.click();
+          await sleep(350);
+          return true;
+        };
+        const menuOptions = () => [...document.querySelectorAll(
+          '.cdk-overlay-container button, .cdk-overlay-container [role="option"], .cdk-overlay-container [role="menuitem"], .cdk-overlay-container [role="radio"], .cdk-overlay-container mat-option, .cdk-overlay-container .mat-mdc-menu-item, button[role="option"], button[role="menuitem"], button[role="radio"], mat-option'
+        )].filter(visible);
+        const optionText = element => clean([
+          element.innerText, element.textContent, element.getAttribute("aria-label")
+        ].filter(Boolean).join(" "));
+        const choose = async matcher => {
+          const option = menuOptions().find(element => matcher(optionText(element)));
+          if (!option) return false;
+          return click(option);
+        };
+
+        const modelButton = document.querySelector('button[aria-label="Select model family"]');
+        if (!modelButton || !visible(modelButton)) {
+          return { ok: false, message: "Flow model selector was not found. No prompt was sent." };
+        }
+        if (!clean(modelButton.innerText).includes(clean(modelLabel))) {
+          await click(modelButton);
+          const chosen = await choose(text => text.includes(clean(modelLabel)));
+          if (!chosen) return { ok: false, message: "Could not find the selected model option: " + modelLabel + ". No prompt was sent." };
+        }
+
+        let ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        if (!ratioButton || !visible(ratioButton)) {
+          return { ok: false, message: "Flow aspect-ratio selector was not found. No prompt was sent." };
+        }
+        if (!clean(ratioButton.getAttribute("aria-label") + " " + ratioButton.innerText).includes(clean(desiredRatio))) {
+          await click(ratioButton);
+          const chosen = await choose(text => text.startsWith(clean(desiredRatio)) || text.includes(clean(desiredRatio) + " "));
+          if (!chosen) return { ok: false, message: "Could not find aspect ratio " + desiredRatio + " in Flow. No prompt was sent." };
+        }
+
+        const settingsTrigger = document.querySelector('button[aria-label="Settings trigger"]');
+        if (!settingsTrigger || !visible(settingsTrigger)) {
+          return { ok: false, message: "Flow image-count settings trigger was not found. No prompt was sent." };
+        }
+        const countPattern = new RegExp("(?:x|×)\\s*" + desiredCount + "\\b", "i");
+        if (!countPattern.test(settingsTrigger.innerText || "")) {
+          await click(settingsTrigger);
+          const chosen = await choose(text => {
+            const compact = text.replace(/\s+/g, "");
+            return compact === "x" + desiredCount ||
+              compact === "×" + desiredCount ||
+              compact === desiredCount + "images" ||
+              compact === desiredCount + "image";
+          });
+          if (!chosen) return { ok: false, message: "Could not find ×" + desiredCount + " in Flow's image-count options. No prompt was sent." };
+        }
+
+        await sleep(250);
+        const currentModel = clean(modelButton.innerText);
+        ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        const currentRatio = clean((ratioButton && ratioButton.getAttribute("aria-label")) + " " + (ratioButton && ratioButton.innerText));
+        const currentCount = settingsTrigger.innerText || "";
+        if (!currentModel.includes(clean(modelLabel))) {
+          return { ok: false, message: "Flow model verification failed. Expected " + modelLabel + ". No prompt was sent." };
+        }
+        if (!currentRatio.includes(clean(desiredRatio))) {
+          return { ok: false, message: "Flow aspect-ratio verification failed. Expected " + desiredRatio + ". No prompt was sent." };
+        }
+        if (!countPattern.test(currentCount)) {
+          return { ok: false, message: "Flow image-count verification failed. Expected ×" + desiredCount + ". No prompt was sent." };
+        }
+        return { ok: true, message: "Flow settings applied and verified: " + modelLabel + ", " + desiredRatio + ", ×" + desiredCount + "." };
+      },
+      args: [{ modelLabel, desiredRatio, desiredCount }]
+    });
+    return injected && injected[0] && injected[0].result;
+  }
+
   $("testOnePrompt").addEventListener("click", async () => {
-    // Safety rule: do not generate until extension settings are applied to Flow and verified.
-    setStatus("Generation paused: extension-to-Flow settings sync is not implemented yet. The extension's model, aspect ratio, image count, quality and speed must be applied before generating.");
-    return;
     const testButton = $("testOnePrompt");
     if (!queue.length) {
       setStatus("Please enter one prompt and click Load Prompts first.");
@@ -427,8 +522,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const firstPrompt = queue[0].prompt;
     testButton.disabled = true;
+    testButton.textContent = "Applying settings...";
+    setStatus("Applying your extension's model, aspect ratio and image count to Flow...");
+    try {
+      const settingsResult = await applyFlowSettings(tab.id);
+      if (!settingsResult || !settingsResult.ok) {
+        setStatus(settingsResult && settingsResult.message ? settingsResult.message : "Could not apply and verify Flow settings. No prompt was sent.");
+        return;
+      }
+      setStatus(settingsResult.message + " Preparing prompt...");
+    } catch (settingsError) {
+      setStatus("Flow settings could not be applied: " + settingsError.message + ". No prompt was sent.");
+      return;
+    }
     testButton.textContent = "Sending test prompt...";
-    setStatus("Preparing the first prompt in Google Flow...");
+    setStatus("Your extension settings are verified. Sending the first prompt to Flow...");
     try {
       const tabs = await chrome.tabs.query({});
       const tab = tabs.find(item =>
