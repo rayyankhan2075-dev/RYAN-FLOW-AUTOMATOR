@@ -69,12 +69,47 @@ document.addEventListener("DOMContentLoaded", async () => {
           plus.el.click();
           await sleep(700);
 
-          // The asset picker shown in Flow contains an explicit Upload media action.
-          const upload = [...document.querySelectorAll("button,[role='button'],[role='menuitem'],label")].find(el =>
-            visible(el) && clean(el.innerText || el.textContent || el.getAttribute("aria-label")) === "upload media"
-          );
-          if (!upload) return { ok: false, message: "Image asset picker opened, but 'Upload media' was not found." };
-          upload.click();
+          // Flow's asset picker UI can render "Upload media" as nested text,
+          // a menu item, a custom div, or a button with an aria-label/title.
+          // Find the visible text node's smallest matching element, then click
+          // its nearest actionable ancestor instead of requiring an exact role.
+          const uploadCandidates = [...document.querySelectorAll(
+            "button,[role='button'],[role='menuitem'],[role='option'],label,div,span"
+          )].filter(el => {
+            if (!visible(el)) return false;
+            const label = clean([
+              el.innerText, el.textContent, el.getAttribute("aria-label"),
+              el.getAttribute("title"), el.getAttribute("data-testid")
+            ].filter(Boolean).join(" "));
+            return label === "upload media" || label.startsWith("upload media ") ||
+              label.includes("upload media");
+          }).sort((a, b) => {
+            const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+            return (ar.width * ar.height) - (br.width * br.height);
+          });
+          let upload = uploadCandidates[0] || null;
+          if (upload) {
+            const actionable = upload.closest("button,[role='button'],[role='menuitem'],label") || upload;
+            actionable.click();
+          } else {
+            // Some Flow builds expose a hidden file input directly from the
+            // asset picker without a visible text control.
+            const existingPickerInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
+              !el.disabled && (!el.accept || /image|\\*/i.test(el.accept))
+            );
+            if (!existingPickerInput) {
+              const pickerText = [...document.querySelectorAll("body *")].filter(el => {
+                if (!visible(el)) return false;
+                const t = clean(el.innerText || el.textContent);
+                return t && t.length < 500 && /upload|media|file/i.test(t);
+              }).slice(-12).map(el => ({
+                tag: el.tagName.toLowerCase(), role: el.getAttribute("role") || "",
+                aria: el.getAttribute("aria-label") || "",
+                text: clean(el.innerText || el.textContent).slice(0, 120)
+              }));
+              return { ok: false, message: "Image picker is open, but Flow's Upload media control was not identifiable. Visible picker labels: " + JSON.stringify(pickerText) };
+            }
+          }
           await sleep(900);
 
           // Flow creates/activates its file input after Upload media is selected.
