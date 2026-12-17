@@ -213,13 +213,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("openFlow").addEventListener("click", async () => {
     setStatus("Opening Google Flow...");
     try {
-      const tabs = await chrome.tabs.query({ url: "https://labs.google/fx/tools/flow*" });
+      const tabs = await chrome.tabs.query({ url: "https://flow.google.com/*" });
       if (tabs.length) {
         const tab = tabs[0];
         await chrome.tabs.update(tab.id, { active: true });
         await chrome.windows.update(tab.windowId, { focused: true });
       } else {
-        await chrome.tabs.create({ url: "https://labs.google/fx/tools/flow" });
+        await chrome.tabs.create({ url: "https://flow.google.com/" });
       }
       setStatus("Google Flow tab opened. Automatic page control is not active yet.");
     } catch (error) {
