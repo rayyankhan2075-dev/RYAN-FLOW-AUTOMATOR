@@ -393,8 +393,22 @@ document.addEventListener("DOMContentLoaded", async () => {
           if (refreshedGenerateButton.disabled || refreshedGenerateButton.getAttribute("aria-disabled") === "true") {
             return { ok: false, message: "Prompt entered, but Flow still keeps Generate disabled. Check Flow's selected model, quota, and project state.", visibleText };
           }
-          refreshedGenerateButton.click();
-          return { ok: true, message: "First prompt entered and Start generation clicked.", inserted, visibleText };
+          refreshedGenerateButton.scrollIntoView({ block: "center", inline: "center" });
+          refreshedGenerateButton.focus();
+          const form = refreshedGenerateButton.closest("form");
+          if (form && typeof form.requestSubmit === "function") {
+            form.requestSubmit(refreshedGenerateButton);
+          } else {
+            refreshedGenerateButton.click();
+          }
+          await new Promise(resolve => setTimeout(resolve, 700));
+          return {
+            ok: true,
+            message: "Prompt entered and Flow generation action submitted. Check the Flow page for generation.",
+            inserted,
+            visibleText,
+            submitMethod: form && typeof form.requestSubmit === "function" ? "form.requestSubmit" : "button.click"
+          };
         },
         args: [firstPrompt]
       });
