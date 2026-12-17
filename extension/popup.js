@@ -345,6 +345,63 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  $("testOnePrompt").addEventListener("click", async () => {
+    const testButton = $("testOnePrompt");
+    if (!queue.length) {
+      setStatus("Please enter one prompt and click Load Prompts first.");
+      return;
+    }
+    const firstPrompt = queue[0].prompt;
+    testButton.disabled = true;
+    testButton.textContent = "Sending test prompt...";
+    setStatus("Preparing the first prompt in Google Flow...");
+    try {
+      const tabs = await chrome.tabs.query({});
+      const tab = tabs.find(item =>
+        typeof item.url === "string" &&
+        item.url.startsWith("https://flow.google.com/")
+      );
+      if (!tab) {
+        setStatus("Google Flow tab not found. Open Flow and try again.");
+        return;
+      }
+      const injected = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: async prompt => {
+          const promptBox = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          const generateButton = document.querySelector('button[aria-label="Start generation"]');
+          if (!promptBox) return { ok: false, message: "Flow prompt box not found." };
+          if (!generateButton) return { ok: false, message: "Flow Start generation button not found." };
+          if (generateButton.disabled || generateButton.getAttribute("aria-disabled") === "true") {
+            return { ok: false, message: "Flow Generate button is disabled. Check the prompt or Flow page." };
+          }
+          promptBox.focus();
+          document.execCommand("selectAll", false, null);
+          const inserted = document.execCommand("insertText", false, prompt);
+          await new Promise(resolve => setTimeout(resolve, 350));
+          const visibleText = (promptBox.innerText || promptBox.textContent || "").trim();
+          if (!visibleText.includes(prompt.trim())) {
+            return { ok: false, message: "Prompt text could not be verified in Flow. No generation was started.", visibleText };
+          }
+          generateButton.click();
+          return { ok: true, message: "First prompt entered and Start generation clicked.", inserted, visibleText };
+        },
+        args: [firstPrompt]
+      });
+      const result = injected && injected[0] && injected[0].result;
+      if (!result || !result.ok) {
+        setStatus(result && result.message ? result.message : "Flow test did not return a result.");
+        return;
+      }
+      setStatus("Test started: first queued prompt sent to Google Flow. Check the Flow tab to confirm generation.");
+    } catch (error) {
+      setStatus("Test prompt error: " + (error && error.message ? error.message : String(error)));
+    } finally {
+      testButton.disabled = false;
+      testButton.textContent = "Test 1 Prompt (generates 1 image)";
+    }
+  });
+
   $("startQueue").addEventListener("click", async () => {
     await saveSettings();
     if (!queue.length) {
