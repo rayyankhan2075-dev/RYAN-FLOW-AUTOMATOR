@@ -24,11 +24,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
 
-    // Transfer the already-saved extension reference into Flow and attach it to this prompt.
+    // Attach the saved reference through Flow's already-mounted file input.
+    // Strictly do not click Flow's + button or Upload media menu.
     const savedReference = await chrome.storage.local.get("characterReference");
     const reference = savedReference.characterReference;
     if (reference?.dataUrl) {
-      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": transferring saved character reference to Flow...");
+      setStatus("Prompt " + String(index + 1).padStart(3, "0") + ": attaching saved character reference directly...");
       const attachResult = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: async ({ dataUrl, fileName, mimeType }) => {
@@ -38,140 +39,90 @@ document.addEventListener("DOMContentLoaded", async () => {
             const r = el.getBoundingClientRect(), st = getComputedStyle(el);
             return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
           };
-          const norm = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
-          const textOf = el => norm([
-            el.getAttribute?.("aria-label"), el.getAttribute?.("title"),
-            el.getAttribute?.("alt"), el.innerText, el.textContent
-          ].filter(Boolean).join(" "));
-          const click = el => {
-            if (!el) return false;
-            const target = el.closest('button,[role="button"],[role="menuitem"],[role="option"],[role="listitem"],label') || el;
-            target.scrollIntoView({ block: "center", inline: "center" });
-            target.click();
-            return true;
-          };
-          const controls = () => [...document.querySelectorAll(
-            'button,[role="button"],[role="menuitem"],[role="option"],[role="listitem"],label'
-          )].filter(visible);
+          const norm = value => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
           const promptBox = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-          if (!promptBox) return { ok: false, message: "Flow Image prompt box not found. No prompt was generated." };
+          if (!promptBox) return { ok: false, message: "Flow prompt box not found. No image was generated." };
 
-          const composerHasReference = () => {
+          const referenceVisibleInComposer = () => {
             let node = promptBox;
-            for (let depth = 0; depth < 9 && node; depth++, node = node.parentElement) {
-              if ([...node.querySelectorAll("img")].some(img => visible(img) && img.complete && img.naturalWidth > 0)) return true;
-              if (/reference|ingredient|attachment/i.test(textOf(node)) && node !== promptBox) return true;
+            for (let depth = 0; depth < 8 && node; depth++, node = node.parentElement) {
+              const imgs = [...node.querySelectorAll("img")].filter(img =>
+                visible(img) && img.complete && img.naturalWidth > 0
+              );
+              if (imgs.length) return true;
             }
             return false;
           };
-          if (composerHasReference()) return { ok: true, message: "A reference is already attached to the Flow prompt." };
+          if (referenceVisibleInComposer()) return { ok: true };
 
-          const attachButton = document.querySelector('button[aria-label*="Add ingredients to the prompt box" i]') ||
-            controls().find(el => /add ingredients to the prompt box|add image/i.test(textOf(el)));
-          if (!attachButton) return { ok: false, message: "Flow's Add Image control was not found. No prompt was generated." };
-          click(attachButton);
-          await sleep(700);
-
-          const fileInputs = () => [...document.querySelectorAll('input[type="file"]')]
-            .filter(input => !input.disabled && (!input.accept || /image|\*/i.test(input.accept)));
-          const stem = norm((fileName || "ryan").replace(/\.[^.]+$/, ""));
-          const assetCandidates = () => {
-            const imgs = [...document.querySelectorAll(
-              '[role="dialog"] img,[role="listbox"] img,[role="option"] img,button img,[role="button"] img,mat-card img'
-            )].filter(visible);
-            return imgs.map(img => {
-              const tile = img.closest('button,[role="button"],[role="option"],[role="listitem"],mat-card,[role="gridcell"]') || img;
-              const label = norm([
-                img.alt, img.title, img.getAttribute("aria-label"),
-                tile.getAttribute?.("aria-label"), tile.getAttribute?.("title"),
-                tile.innerText, tile.textContent
-              ].filter(Boolean).join(" "));
-              return { tile, label, img };
-            });
-          };
-          const findAsset = before => {
-            const candidates = assetCandidates();
-            const named = candidates.find(item => stem && item.label.includes(stem));
-            if (named) return named.tile;
-            const ryan = candidates.find(item => /ryan/i.test(item.label));
-            if (ryan) return ryan.tile;
-            const added = candidates.filter(item => !before.has(item.img.currentSrc || item.img.src));
-            if (added.length === 1) return added[0].tile;
-            return null;
-          };
-
-          let asset = null;
-          const beforeImages = new Set(assetCandidates().map(item => item.img.currentSrc || item.img.src));
-          let input = fileInputs().at(-1);
-
-          // Flow creates its upload input after the Upload media action. Trigger it
-          // automatically, then supply the File already stored by the extension.
+          // Only use a file input already present in Flow's DOM. Never open menus,
+          // click +, click Upload media, or invoke the operating-system file picker.
+          const getImageInputs = () => [...document.querySelectorAll('input[type="file"]')]
+            .filter(input => !input.disabled && (!input.accept || /image|\\*/i.test(input.accept)));
+          let input = getImageInputs().at(-1);
           if (!input) {
-            const upload = controls().find(el => /upload media|upload from device/i.test(textOf(el)));
-            if (upload) {
-              click(upload);
-              await sleep(350);
-              input = fileInputs().at(-1);
+            const deadline = Date.now() + 2500;
+            while (!input && Date.now() < deadline) {
+              await sleep(200);
+              input = getImageInputs().at(-1);
             }
           }
-          const inputDeadline = Date.now() + 5000;
-          while (!input && Date.now() < inputDeadline) {
-            await sleep(250);
-            input = fileInputs().at(-1);
-          }
-
-          if (input) {
-            try {
-              const response = await fetch(dataUrl);
-              if (!response.ok) throw new Error("Saved reference image could not be read.");
-              const blob = await response.blob();
-              const file = new File([blob], fileName || "RYAN.png", {
-                type: mimeType || blob.type || "image/png",
-                lastModified: Date.now()
-              });
-              const transfer = new DataTransfer();
-              transfer.items.add(file);
-              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")?.set;
-              if (setter) setter.call(input, transfer.files);
-              else input.files = transfer.files;
-              input.dispatchEvent(new Event("input", { bubbles: true }));
-              input.dispatchEvent(new Event("change", { bubbles: true }));
-            } catch (error) {
-              return { ok: false, message: "Could not transfer the saved character image into Flow: " + (error?.message || String(error)) };
-            }
-
-            const uploadDeadline = Date.now() + 30000;
-            while (Date.now() < uploadDeadline) {
-              if (composerHasReference()) return { ok: true, message: "Saved character reference uploaded and attached to the prompt." };
-              asset = findAsset(beforeImages);
-              if (asset) break;
-              await sleep(400);
-            }
-          }
-
-          if (!asset) asset = findAsset(beforeImages);
-          if (!asset) {
+          if (!input) {
             return {
               ok: false,
-              message: "Flow did not expose a selectable uploaded reference. The prompt was stopped safely; no image was generated."
+              message: "Flow has no ready image-upload input without opening its + / Upload media menu. Queue stopped safely; no image was generated."
             };
           }
-          click(asset);
-          await sleep(500);
-          const confirm = controls().find(el => /add to prompt|add to ingredients|add selected/i.test(textOf(el)));
-          if (confirm) {
-            click(confirm);
-            await sleep(900);
+
+          const before = new Set([...document.querySelectorAll("img")].map(img => img.currentSrc || img.src).filter(Boolean));
+          try {
+            const response = await fetch(dataUrl);
+            if (!response.ok) throw new Error("Saved reference image could not be read.");
+            const blob = await response.blob();
+            const file = new File([blob], fileName || "RYAN.png", {
+              type: mimeType || blob.type || "image/png",
+              lastModified: Date.now()
+            });
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")?.set;
+            if (setter) setter.call(input, transfer.files);
+            else input.files = transfer.files;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          } catch (error) {
+            return { ok: false, message: "Could not transfer saved character reference: " + (error?.message || String(error)) };
           }
-          if (composerHasReference()) {
-            return { ok: true, message: "Saved character reference is attached to the Flow prompt." };
+
+          const assetDeadline = Date.now() + 30000;
+          while (Date.now() < assetDeadline) {
+            if (referenceVisibleInComposer()) return { ok: true };
+            const newImages = [...document.querySelectorAll(
+              '[role="dialog"] img,[role="listbox"] img,[role="option"] img,button img,[role="button"] img,[role="gridcell"] img'
+            )].filter(img => visible(img) && img.complete && img.naturalWidth > 0 &&
+              !before.has(img.currentSrc || img.src));
+            if (newImages.length === 1) {
+              const image = newImages[0];
+              const tile = image.closest('button,[role="button"],[role="option"],[role="listitem"],[role="gridcell"]') || image;
+              tile.click();
+              await sleep(700);
+              const add = [...document.querySelectorAll('button,[role="button"]')].find(el =>
+                visible(el) && /add to prompt|add to ingredients|add selected/i.test(norm(
+                  [el.getAttribute("aria-label"), el.innerText, el.textContent].filter(Boolean).join(" ")
+                ))
+              );
+              if (add) {
+                add.click();
+                await sleep(900);
+              }
+              if (referenceVisibleInComposer()) return { ok: true };
+            }
+            await sleep(350);
           }
-          const dialogOpen = [...document.querySelectorAll('[role="dialog"]')].some(visible);
-          if (!dialogOpen && confirm) {
-            await sleep(900);
-            if (composerHasReference()) return { ok: true, message: "Saved character reference is attached to the Flow prompt." };
-          }
-          return { ok: false, message: "Flow did not confirm the character attachment. Generation stopped to avoid an image without the reference." };
+          return {
+            ok: false,
+            message: "Flow did not confirm the saved reference in the prompt. Queue stopped safely; no image was generated."
+          };
         },
         args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
       });
