@@ -525,6 +525,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     const firstPrompt = queue[0].prompt;
     testButton.disabled = true;
     testButton.textContent = "Applying settings...";
+    setStatus("Finding your Google Flow tab...");
+    const tabs = await chrome.tabs.query({});
+    const tab = tabs.find(item =>
+      typeof item.url === "string" &&
+      item.url.startsWith("https://flow.google.com/")
+    );
+    if (!tab) {
+      setStatus("Google Flow tab not found. Open Flow and try again.");
+      testButton.disabled = false;
+      testButton.textContent = "Test 1 Prompt";
+      return;
+    }
     setStatus("Applying your extension's model, aspect ratio and image count to Flow...");
     try {
       const settingsResult = await applyFlowSettings(tab.id);
@@ -540,15 +552,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     testButton.textContent = "Sending test prompt...";
     setStatus("Your extension settings are verified. Sending the first prompt to Flow...");
     try {
-      const tabs = await chrome.tabs.query({});
-      const tab = tabs.find(item =>
-        typeof item.url === "string" &&
-        item.url.startsWith("https://flow.google.com/")
-      );
-      if (!tab) {
-        setStatus("Google Flow tab not found. Open Flow and try again.");
-        return;
-      }
       const injected = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: async prompt => {
