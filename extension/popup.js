@@ -372,18 +372,28 @@ document.addEventListener("DOMContentLoaded", async () => {
           const generateButton = document.querySelector('button[aria-label="Start generation"]');
           if (!promptBox) return { ok: false, message: "Flow prompt box not found." };
           if (!generateButton) return { ok: false, message: "Flow Start generation button not found." };
-          if (generateButton.disabled || generateButton.getAttribute("aria-disabled") === "true") {
-            return { ok: false, message: "Flow Generate button is disabled. Check the prompt or Flow page." };
-          }
           promptBox.focus();
           document.execCommand("selectAll", false, null);
           const inserted = document.execCommand("insertText", false, prompt);
-          await new Promise(resolve => setTimeout(resolve, 350));
+          promptBox.dispatchEvent(new InputEvent("input", {
+            bubbles: true,
+            inputType: "insertText",
+            data: prompt
+          }));
+          promptBox.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise(resolve => setTimeout(resolve, 1200));
           const visibleText = (promptBox.innerText || promptBox.textContent || "").trim();
           if (!visibleText.includes(prompt.trim())) {
             return { ok: false, message: "Prompt text could not be verified in Flow. No generation was started.", visibleText };
           }
-          generateButton.click();
+          const refreshedGenerateButton = document.querySelector('button[aria-label="Start generation"]');
+          if (!refreshedGenerateButton) {
+            return { ok: false, message: "Flow Start generation button disappeared after entering the prompt." };
+          }
+          if (refreshedGenerateButton.disabled || refreshedGenerateButton.getAttribute("aria-disabled") === "true") {
+            return { ok: false, message: "Prompt entered, but Flow still keeps Generate disabled. Check Flow's selected model, quota, and project state.", visibleText };
+          }
+          refreshedGenerateButton.click();
           return { ok: true, message: "First prompt entered and Start generation clicked.", inserted, visibleText };
         },
         args: [firstPrompt]
