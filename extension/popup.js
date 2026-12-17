@@ -23,9 +23,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!tab) throw new Error("Google Flow tab not found. Open Flow first.");
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
-
-    const savedReference = await chrome.storage.local.get("characterReference");
-    const reference = savedReference.characterReference;
     const snap = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>[...document.images].map(i=>i.currentSrc||i.src).filter(Boolean)});
     const oldSources = snap?.[0]?.result || [];
     const prep = await chrome.scripting.executeScript({
@@ -41,85 +38,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         const btn=document.querySelector('button[aria-label="Start generation"]');
         if(!btn||btn.disabled||btn.getAttribute("aria-disabled")==="true") return {ok:false,message:"Flow Generate button is unavailable."};
         btn.scrollIntoView({block:"center"}); await new Promise(r=>setTimeout(r,200));
-        const r=btn.getBoundingClientRect(), pr=box.getBoundingClientRect(); return {ok:true,x:r.left+r.width/2,y:r.top+r.height/2,dropX:pr.left+Math.min(pr.width-20,Math.max(40,pr.width*0.55)),dropY:pr.top+pr.height/2};
+        const r=btn.getBoundingClientRect(); return {ok:true,x:r.left+r.width/2,y:r.top+r.height/2};
       },args:[item.prompt]
     });
     const point=prep?.[0]?.result;
     if(!point?.ok) throw new Error(point?.message||"Could not prepare prompt.");
-    if (reference?.dataUrl) {
-      setStatus("Prompt "+String(index+1).padStart(3,"0")+": automatically sending saved RYAN reference to Flow...");
-      const attached = await chrome.scripting.executeScript({
-        target:{tabId:tab.id},
-        func:async ({dataUrl,fileName,mimeType})=>{
-          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-          const visible=el=>{
-            const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-            return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";
-          };
-          const box=()=>document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-          const collect=()=>{
-            const b=box(); if(!b) return [];
-            let node=b,imgs=[];
-            for(let d=0;d<10&&node;d++,node=node.parentElement)
-              for(const img of node.querySelectorAll("img")){
-                const r=img.getBoundingClientRect(),st=getComputedStyle(img);
-                if(img.complete&&img.naturalWidth>0&&r.width>0&&r.height>0&&st.display!=="none"&&st.visibility!=="hidden")
-                  imgs.push(img.currentSrc||img.src);
-              }
-            return [...new Set(imgs)];
-          };
-          const before=collect();
-          const addButton=[...document.querySelectorAll("button,[role=button]")].find(el=>
-            visible(el)&&/add ingredients to the prompt box/i.test([
-              el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText
-            ].filter(Boolean).join(" ")));
-          if(addButton){addButton.click();await sleep(350);}
-          const uploadChoice=[...document.querySelectorAll("button,[role=button],[role=menuitem], [role=option]")].find(el=>
-            visible(el)&&/^(upload media|upload image|upload file|upload)$/i.test(
-              (el.innerText||el.textContent||el.getAttribute("aria-label")||"").trim()));
-          if(uploadChoice){uploadChoice.click();await sleep(450);}
-          let input=null;
-          const deadline=Date.now()+7000;
-          while(Date.now()<deadline){
-            input=[...document.querySelectorAll('input[type="file"]')].find(el=>{
-              const accept=(el.getAttribute("accept")||"").toLowerCase();
-              return !accept||accept.includes("image")||accept.includes("*");
-            });
-            if(input) break;
-            await sleep(200);
-          }
-          if(!input) return {ok:false,message:"Flow's image-upload input did not appear after opening its automatic Add ingredients menu."};
-          try{
-            const comma=dataUrl.indexOf(",");
-            const meta=dataUrl.slice(0,comma);
-            const raw=atob(dataUrl.slice(comma+1));
-            const bytes=new Uint8Array(raw.length);
-            for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
-            const type=mimeType||((meta.match(/^data:([^;]+)/)||[])[1])||"image/png";
-            const file=new File([bytes],fileName||"ryan-character-reference.png",{type});
-            const transfer=new DataTransfer();
-            transfer.items.add(file);
-            input.files=transfer.files;
-            input.dispatchEvent(new Event("input",{bubbles:true}));
-            input.dispatchEvent(new Event("change",{bubbles:true}));
-          }catch(e){return {ok:false,message:"Could not pass the saved reference image into Flow's upload control: "+(e.message||String(e))};}
-          const verifyUntil=Date.now()+15000;
-          while(Date.now()<verifyUntil){
-            const now=collect();
-            if(now.some(src=>!before.includes(src))) return {ok:true};
-            const text=(box()?.parentElement?.parentElement?.innerText||"").toLowerCase();
-            if(/uploading|processing/.test(text)) await sleep(500);
-            else await sleep(300);
-          }
-          return {ok:false,message:"Flow did not confirm the saved RYAN reference after automatic upload. Generation was cancelled."};
-        },
-        args:[{dataUrl:reference.dataUrl,fileName:reference.name||"ryan-character-reference.png",mimeType:reference.type||"image/png"}]
-      });
-      const result=attached?.[0]?.result;
-      if(!result?.ok) throw new Error(result?.message||"Saved RYAN reference could not be attached automatically.");
-    } else {
-      throw new Error("No saved RYAN character reference found. Generation was cancelled.");
-    }
     await chrome.tabs.update(tab.id,{active:true});
     if(tab.windowId!==undefined) await chrome.windows.update(tab.windowId,{focused:true});
     let attached=false;
@@ -227,26 +150,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("autoOff").classList.toggle("active", !autoDownload);
     setSegmentButtons(".refresh-choice", refreshEvery, "value");
 
-    renderReferenceStatus();
-    renderQueue();
-  }
-
-  function renderReferenceStatus() {
-    const target = $("referenceStatus");
-    target.replaceChildren();
-    if (!characterReference?.dataUrl) {
-      target.textContent = "No character reference selected.";
-      return;
+    if (characterReference) {
+      $("referenceStatus").textContent =
+        "Saved character reference: " + characterReference.name + ". It will be associated with every loaded prompt.";
     }
-    const wrap = document.createElement("div");
-    wrap.className = "reference-preview";
-    const preview = document.createElement("img");
-    preview.src = characterReference.dataUrl;
-    preview.alt = "Saved RYAN character reference";
-    const label = document.createElement("span");
-    label.textContent = "Saved reference: " + (characterReference.name || "Character image");
-    wrap.append(preview, label);
-    target.appendChild(wrap);
+    renderQueue();
   }
 
   function renderQueue() {
@@ -260,12 +168,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";
-      if(characterReference?.dataUrl){
-        const preview=document.createElement("img");preview.src=characterReference.dataUrl;preview.alt="Saved RYAN character reference";
-        const label=document.createElement("span");label.textContent="Saved character reference · "+(characterReference.name||"Reference image");
-        ref.append(preview,label);
-      }else{ref.textContent="Character reference: none";}
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
@@ -316,7 +219,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const file = event.target.files && event.target.files[0];
     if (!file) {
       characterReference = null;
-      renderReferenceStatus();
+      $("referenceStatus").textContent = "No character reference selected.";
       return;
     }
     if (!file.type.startsWith("image/")) {
@@ -333,7 +236,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const dataUrl = await readFileAsDataURL(file);
       characterReference = { name: file.name, type: file.type, dataUrl };
       await chrome.storage.local.set({ characterReference });
-      renderReferenceStatus();
+      $("referenceStatus").textContent =
+        "Selected and saved: " + file.name + ". This image will be attached to every prompt when you load the queue.";
       setStatus("Character reference saved.");
       renderQueue();
     } catch (error) {
