@@ -269,7 +269,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               button.getAttribute("title"),
               button.getAttribute("data-tooltip")
             ].filter(Boolean).join(" ").toLowerCase().trim();
-            return /^(generate|generate image|start generation|submit|send)$/i.test(label);
+            return /\b(generate|generate image|start generation|submit|send)\b/i.test(label);
           });
           const focusable = [...document.querySelectorAll(
             'button, [role="button"], input:not([type="hidden"]):not([type="file"]), textarea, [contenteditable="true"], select, a[href], [tabindex]:not([tabindex="-1"])'
