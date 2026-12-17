@@ -348,6 +348,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
         " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
         (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") +
+        (result.nearbyControls && result.nearbyControls.length ? " | Nearby Flow controls: " + result.nearbyControls.join(" || ") : "") +
         (result.activeElementInfo ? " | Focused element: " + result.activeElementInfo.tag +
           " | role: " + result.activeElementInfo.role +
           " | aria-label: " + result.activeElementInfo.ariaLabel +
