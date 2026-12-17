@@ -256,22 +256,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             return rect.width > 0 && rect.height > 0 &&
               style.display !== "none" && style.visibility !== "hidden";
           };
-          const settingsTrigger = [...document.querySelectorAll('button[aria-label="Settings trigger"]')]
-            .find(visible);
-          if (settingsTrigger) {
-            settingsTrigger.click();
-            await new Promise(resolve => setTimeout(resolve, 500));
-          }
-          const settingsMenuOptions = [...document.querySelectorAll(
-            'button, [role="menuitem"], [role="option"], [role="radio"], [role="menu"], [role="listbox"]'
-          )].filter(visible).map(element => ({
-            tag: element.tagName.toLowerCase(),
-            role: element.getAttribute("role") || "",
-            aria: element.getAttribute("aria-label") || "",
-            text: (element.innerText || element.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 120),
-            selected: element.getAttribute("aria-selected") || element.getAttribute("aria-checked") || "",
-            cls: String(element.className || "").slice(0, 90)
-          })).filter(item => item.text || item.aria).slice(-45);
+          const settingsMenuOptions = [];
           const fields = [...document.querySelectorAll(
             'textarea, input:not([type="file"]), [contenteditable="true"], [role="textbox"]'
           )].filter(visible);
@@ -371,7 +356,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           } : null;
           return {
             pageTitle: document.title,
-            settingsTriggerFound: !!settingsTrigger,
+            settingsTriggerFound: false,
             settingsMenuOptions,
             activeElementInfo,
             promptBoxFound: fields.length > 0,
