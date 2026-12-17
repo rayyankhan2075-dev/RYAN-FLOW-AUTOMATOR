@@ -228,12 +228,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("testFlow").addEventListener("click", async () => {
-    setStatus("Checking Google Flow page...");
+    const button = $("testFlow");
+    const connectionStatus = $("connectionStatus");
+    const showResult = message => {
+      setStatus(message);
+      if (connectionStatus) connectionStatus.textContent = message;
+    };
+    button.disabled = true;
+    button.textContent = "Testing...";
+    showResult("Checking Google Flow connection...");
     try {
-      const tabs = await chrome.tabs.query({ url: ["https://labs.google/*", "https://*.google/*"] });
-      const tab = tabs.find(item => /\/fx\/tools\/flow/i.test(item.url || ""));
+      const tabs = await chrome.tabs.query({});
+      const tab = tabs.find(item =>
+        typeof item.url === "string" &&
+        item.url.startsWith("https://labs.google/") &&
+        item.url.includes("/fx/tools/flow")
+      );
       if (!tab) {
-        setStatus("Flow tab not found. Open Google Flow, then click Test again.");
+        showResult("Flow tab not found. Open Google Flow first, then test again.");
         return;
       }
       const injected = await chrome.scripting.executeScript({
@@ -251,7 +263,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           const buttons = [...document.querySelectorAll("button")];
           return {
             pageTitle: document.title,
-            pageUrl: location.href,
             promptBoxFound: fields.some(visible),
             generateButtonFound: buttons.some(button =>
               visible(button) && /generate/i.test(button.innerText.trim())
@@ -261,14 +272,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       const result = injected && injected[0] && injected[0].result;
       if (!result) {
-        setStatus("Could not read the Flow page. Check that the Flow tab is fully loaded.");
+        showResult("Flow tab found, but page check returned no result. Reload Flow and test again.");
         return;
       }
-      setStatus("Flow page checked. Prompt box: " +
+      showResult("Connection successful. Prompt box: " +
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
-        ". Generate button: " + (result.generateButtonFound ? "FOUND" : "NOT FOUND") + ".");
+        " | Generate button: " + (result.generateButtonFound ? "FOUND" : "NOT FOUND") + ".");
     } catch (error) {
-      setStatus("Flow test error: " + error.message);
+      showResult("Connection test error: " + (error && error.message ? error.message : String(error)));
+    } finally {
+      button.disabled = false;
+      button.textContent = "Test Flow Connection";
     }
   });
 
