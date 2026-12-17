@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const r=el.getBoundingClientRect();
             const words=norm([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText,el.textContent,...[...el.querySelectorAll("mat-icon,[data-mat-icon-name],svg")].map(x=>x.textContent||x.getAttribute("data-mat-icon-name"))].join(" "));
             const near=Math.abs(r.top+r.height/2-(boxRect.top+boxRect.height/2))<100&&r.left<boxRect.left+35&&r.right>boxRect.left-130;
-            const iconMatch=/(^|\\s)(add|plus|attach|upload)(\\s|$)/i.test(words);
+            const iconMatch=/(^|\s)(add|plus|attach|upload)(\s|$)/i.test(words);
             return {el,r,near,iconMatch,score:Math.abs(r.top+r.height/2-(boxRect.top+boxRect.height/2))+Math.abs(r.left-(boxRect.left-45))};
           }).filter(x=>x.near||x.iconMatch).sort((x,y)=>(Number(y.near)+Number(y.iconMatch)*2)-(Number(x.near)+Number(x.iconMatch)*2)||x.score-y.score);
           if(!plusCandidates.length)return {ok:false,message:"Could not identify the Image prompt attachment (+) control."};
@@ -59,7 +59,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             target.click();await sleep(900);return true;
           };
           // Reuse the existing RYAN.png gallery asset when it is already uploaded.
-          let galleryItem=findAction(/^ryan(?:\\.png)?(?:\\s|$)/i);
+          let galleryItem=findAction(/^ryan(?:\.png)?(?:\s|$)/i);
           let selected=false;
           if(galleryItem){
             const target=galleryItem.closest('button,[role="button"],[role="option"],[role="listitem"]')||galleryItem;
@@ -67,7 +67,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           }else{
             if(!await clickAction(/upload media/i))return {ok:false,message:"The Image picker opened, but Upload media was not detected."};
             await sleep(800);
-            const fileInput=[...document.querySelectorAll('input[type="file"]')].find(el=>!el.disabled&&(!el.accept||/image|\\*/i.test(el.accept)));
+            const fileInput=[...document.querySelectorAll('input[type="file"]')].find(el=>!el.disabled&&(!el.accept||/image|\*/i.test(el.accept)));
             if(!fileInput)return {ok:false,message:"Upload media was opened, but its image file input was not found."};
             try{
               const blob=await(await fetch(dataUrl)).blob();
@@ -78,7 +78,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             // Flow may need several seconds to upload and display the new asset.
             const until=Date.now()+15000;
             while(Date.now()<until){
-              const item=findAction(/^ryan(?:\\.png)?(?:\\s|$)/i);
+              const item=findAction(/^ryan(?:\.png)?(?:\s|$)/i);
               if(item){const target=item.closest('button,[role="button"],[role="option"],[role="listitem"]')||item;target.click();selected=true;break;}
               await sleep(500);
             }
@@ -86,7 +86,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           if(!selected)return {ok:false,message:"RYAN.png upload was started, but the uploaded asset did not appear in Flow's gallery."};
 
           // Flow versions label this action differently; support both known labels.
-          const addRegex=/(add\\s*(to\\s*prompt|ingredients\\s*to\\s*the\\s*prompt\\s*box)|add\\s*to\\s*prompt)/i;
+          const addRegex=/(add\s*(to\s*prompt|ingredients\s*to\s*the\s*prompt\s*box)|add\s*to\s*prompt)/i;
           let add=findAction(addRegex);
           if(!add){
             // Some layouts expose the action in a footer outside the picker content.
@@ -107,7 +107,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               let node=current;
               for(let i=0;i<7&&node;i++,node=node.parentElement){
                 if([...node.querySelectorAll("img")].some(img=>visible(img)&&img.complete&&img.naturalWidth>0))return {ok:true,message:"RYAN.png was added to the Image prompt."};
-                if(/ryan\\.png/i.test(labelOf(node)))return {ok:true,message:"RYAN.png was added to the Image prompt."};
+                if(/ryan\.png/i.test(labelOf(node)))return {ok:true,message:"RYAN.png was added to the Image prompt."};
               }
             }
             const pickerHasAdd=!!findAction(addRegex);
