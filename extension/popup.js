@@ -394,17 +394,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             return { ok: false, message: "Prompt entered, but Flow still keeps Generate disabled. Check Flow's selected model, quota, and project state.", visibleText };
           }
           refreshedGenerateButton.scrollIntoView({ block: "center", inline: "center" });
-          await new Promise(resolve => setTimeout(resolve, 250));
-          // Flow's UI listens to the button's own click handler; requestSubmit()
-          // can bypass that handler, so invoke the actual button click directly.
-          refreshedGenerateButton.click();
-          await new Promise(resolve => setTimeout(resolve, 1200));
+          await new Promise(resolve => setTimeout(resolve, 300));
+          const rect = refreshedGenerateButton.getBoundingClientRect();
           return {
             ok: true,
-            message: "Prompt entered and a direct click was sent to Flow's Start generation button. Verify the Flow page.",
+            message: "Prompt entered. Ready for a real mouse click on Flow's Start generation button.",
             inserted,
             visibleText,
-            submitMethod: "button.click"
+            clickX: rect.left + rect.width / 2,
+            clickY: rect.top + rect.height / 2,
+            buttonWidth: rect.width,
+            buttonHeight: rect.height
           };
         },
         args: [firstPrompt]
@@ -414,7 +414,46 @@ document.addEventListener("DOMContentLoaded", async () => {
         setStatus(result && result.message ? result.message : "Flow test did not return a result.");
         return;
       }
-      setStatus("Test started: first queued prompt sent to Google Flow. Check the Flow tab to confirm generation.");
+      if (!Number.isFinite(result.clickX) || !Number.isFinite(result.clickY) ||
+          result.buttonWidth <= 0 || result.buttonHeight <= 0) {
+        setStatus("Prompt entered, but Flow's Generate button position could not be measured.");
+        return;
+      }
+
+      setStatus("Prompt entered. Sending a real mouse click to Flow...");
+      await chrome.tabs.update(tab.id, { active: true });
+      if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+
+      let attached = false;
+      try {
+        await chrome.debugger.attach({ tabId: tab.id }, "1.3");
+        attached = true;
+        await chrome.debugger.sendCommand({ tabId: tab.id }, "Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: result.clickX,
+          y: result.clickY,
+          button: "none"
+        });
+        await chrome.debugger.sendCommand({ tabId: tab.id }, "Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: result.clickX,
+          y: result.clickY,
+          button: "left",
+          clickCount: 1
+        });
+        await chrome.debugger.sendCommand({ tabId: tab.id }, "Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: result.clickX,
+          y: result.clickY,
+          button: "left",
+          clickCount: 1
+        });
+      } finally {
+        if (attached) {
+          try { await chrome.debugger.detach({ tabId: tab.id }); } catch (_) {}
+        }
+      }
+      setStatus("Real mouse click sent to Flow's Generate button. Check whether image generation starts.");
     } catch (error) {
       setStatus("Test prompt error: " + (error && error.message ? error.message : String(error)));
     } finally {
