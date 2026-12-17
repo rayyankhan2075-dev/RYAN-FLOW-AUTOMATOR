@@ -22,9 +22,10 @@ input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row button{flex:1}
 .setting-label{display:block;margin:12px 0 6px;color:#d7def0;font-size:13px}
-.segment{display:flex;gap:7px}
-.segment button{flex:1;padding:9px 5px;background:#30394c}
+.segment{display:flex;gap:7px;flex-wrap:wrap}
+.segment button{flex:1;min-width:58px;padding:9px 5px;background:#30394c;font-size:12px}
 .segment button.active{background:#526fe5}
+.setting-group{margin-top:14px}
 #settingsPanel[hidden]{display:none}
 .queue-item{padding:11px;margin:9px 0;background:#202838;border:1px solid #3a455b;border-radius:9px}
 .queue-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
@@ -37,26 +38,72 @@ input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b
 </head>
 <body>
 <h2>RYAN FLOW AUTOMATOR</h2>
-
 <div class="row">
   <button id="settingsToggle" class="secondary" aria-expanded="false">⚙ Settings</button>
   <button id="openFlow" class="secondary">Open Google Flow</button>
 </div>
 
 <section id="settingsPanel" class="section" hidden>
-  <h3>Settings</h3>
+  <h3>Generation Settings</h3>
+
+  <div class="setting-group">
+    <span class="setting-label">Model</span>
+    <div class="segment" data-setting="model">
+      <button type="button" data-value="nano-banana-3">Nano Banana 3</button>
+      <button type="button" data-value="nano-banana-2.1">Nano Banana 2.1</button>
+      <button type="button" data-value="nano-banana-lite">Nano Banana Lite</button>
+    </div>
+  </div>
+
+  <div class="setting-group">
+    <span class="setting-label">Aspect ratio</span>
+    <div class="segment" data-setting="aspectRatio">
+      <button type="button" data-value="16:9">16:9</button>
+      <button type="button" data-value="4:3">4:3</button>
+      <button type="button" data-value="1:1">1:1</button>
+      <button type="button" data-value="3:4">3:4</button>
+      <button type="button" data-value="9:16">9:16</button>
+    </div>
+  </div>
+
+  <div class="setting-group">
+    <span class="setting-label">Images per prompt</span>
+    <div class="segment" data-setting="imagesPerPrompt">
+      <button type="button" data-value="1">×1</button>
+      <button type="button" data-value="2">×2</button>
+      <button type="button" data-value="3">×3</button>
+      <button type="button" data-value="4">×4</button>
+    </div>
+  </div>
+
+  <div class="setting-group">
+    <span class="setting-label">Image quality</span>
+    <div class="segment" data-setting="imageQuality">
+      <button type="button" data-value="standard">Standard</button>
+      <button type="button" data-value="2k-upscale">2K upscale</button>
+    </div>
+  </div>
+
+  <div class="setting-group">
+    <span class="setting-label">Generation Speed</span>
+    <div class="segment" data-setting="generationSpeed">
+      <button type="button" data-value="slow">Slow</button>
+      <button type="button" data-value="balanced">Balanced</button>
+      <button type="button" data-value="fast">Fast</button>
+      <button type="button" data-value="custom">Custom</button>
+    </div>
+  </div>
+
+  <h3>Download Settings</h3>
   <label class="setting-label" for="folderName">Destination folder name</label>
   <input id="folderName" type="text" placeholder="e.g. RYAN FINANCE VIDEO 01">
-
   <span class="setting-label">Auto-download</span>
   <div class="segment">
     <button id="autoOn" type="button">ON</button>
     <button id="autoOff" type="button">OFF</button>
   </div>
-
   <label class="setting-label">File naming format</label>
   <div class="section note">001_v1, 001_v2, … (per prompt)</div>
-
   <span class="setting-label">Refresh Flow tab every</span>
   <div class="segment">
     <button class="refresh-choice" data-value="off" type="button">OFF</button>
@@ -64,7 +111,7 @@ input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b
     <button class="refresh-choice" data-value="5" type="button">5</button>
   </div>
   <button id="saveSettings" style="width:100%;margin-top:14px">Save Settings</button>
-  <p class="note">Refresh and download settings are saved preferences. They will take effect when their automation is implemented and tested.</p>
+  <p class="note">These are saved UI preferences. Actual model, quality, speed, refresh and download automation must be connected to Flow and tested separately.</p>
 </section>
 
 <section class="section">
@@ -85,7 +132,6 @@ input[type=file]{width:100%;padding:8px;border:1px dashed #58627a;background:#1b
   <h3>Prompt Queue <span id="queueCount" class="note">(0)</span></h3>
   <div id="queueList"><p class="note">Your prompts will appear here after you click Load Prompts.</p></div>
 </section>
-
 <button id="startQueue" style="width:100%;padding:14px">Start Queue</button>
 <button id="stopQueue" class="secondary" style="width:100%;margin-top:8px">Stop Queue</button>
 <p id="status" class="note" role="status">Ready. Load your prompts to build the queue.</p>
