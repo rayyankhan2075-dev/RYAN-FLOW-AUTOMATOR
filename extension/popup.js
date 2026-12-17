@@ -420,7 +420,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const modelLabels = {
       "nano-banana-3": "Nano Banana 3",
       "nano-banana-2.1": "Nano Banana 2.1",
-      "nano-banana-lite": "Nano Banana Lite"
+      "nano-banana-lite": "Nano Banana 2 Lite"
     };
     const modelLabel = modelLabels[generationSettings.model];
     const desiredRatio = generationSettings.aspectRatio;
@@ -436,12 +436,12 @@ document.addEventListener("DOMContentLoaded", async () => {
           return rect.width > 0 && rect.height > 0 &&
             style.display !== "none" && style.visibility !== "hidden";
         };
-        const clean = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const clean = value => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
         const click = async element => {
           if (!element) return false;
           element.scrollIntoView({ block: "center", inline: "center" });
           element.click();
-          await sleep(350);
+          await sleep(400);
           return true;
         };
         const menuOptions = () => [...document.querySelectorAll(
@@ -456,50 +456,61 @@ document.addEventListener("DOMContentLoaded", async () => {
           return click(option);
         };
 
-        const modelButton = document.querySelector('button[aria-label="Select model family"]');
+        const settingsTrigger = document.querySelector('button[aria-label="Settings trigger"]');
+        if (!settingsTrigger || !visible(settingsTrigger)) {
+          return { ok: false, message: "Flow settings panel trigger was not found. No prompt was sent." };
+        }
+        let modelButton = document.querySelector('button[aria-label="Select model family"]');
+        let ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        if (!modelButton || !ratioButton) {
+          await click(settingsTrigger);
+          modelButton = document.querySelector('button[aria-label="Select model family"]');
+          ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        }
         if (!modelButton || !visible(modelButton)) {
-          return { ok: false, message: "Flow model selector was not found. No prompt was sent." };
+          return { ok: false, message: "Flow model selector was not found inside Settings. No prompt was sent." };
         }
         if (!clean(modelButton.innerText).includes(clean(modelLabel))) {
           await click(modelButton);
           const chosen = await choose(text => text.includes(clean(modelLabel)));
-          if (!chosen) return { ok: false, message: "Could not find the selected model option: " + modelLabel + ". No prompt was sent." };
+          if (!chosen) return { ok: false, message: "Could not find model option: " + modelLabel + ". No prompt was sent." };
         }
 
-        let ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
         if (!ratioButton || !visible(ratioButton)) {
-          return { ok: false, message: "Flow aspect-ratio selector was not found. No prompt was sent." };
+          return { ok: false, message: "Flow aspect-ratio selector was not found inside Settings. No prompt was sent." };
         }
         if (!clean(ratioButton.getAttribute("aria-label") + " " + ratioButton.innerText).includes(clean(desiredRatio))) {
           await click(ratioButton);
-          const chosen = await choose(text => text.startsWith(clean(desiredRatio)) || text.includes(clean(desiredRatio) + " "));
-          if (!chosen) return { ok: false, message: "Could not find aspect ratio " + desiredRatio + " in Flow. No prompt was sent." };
+          const chosen = await choose(text => text === clean(desiredRatio) ||
+            text.startsWith(clean(desiredRatio) + " ") ||
+            text.includes(clean(desiredRatio) + " "));
+          if (!chosen) return { ok: false, message: "Could not find aspect ratio " + desiredRatio + ". No prompt was sent." };
         }
 
-        const settingsTrigger = document.querySelector('button[aria-label="Settings trigger"]');
-        if (!settingsTrigger || !visible(settingsTrigger)) {
-          return { ok: false, message: "Flow image-count settings trigger was not found. No prompt was sent." };
-        }
         const countPattern = new RegExp("(?:x|×)\\s*" + desiredCount + "\\b", "i");
-        if (!countPattern.test(settingsTrigger.innerText || "")) {
-          await click(settingsTrigger);
-          const chosen = await choose(text => {
-            const compact = text.replace(/\s+/g, "");
-            return compact === "x" + desiredCount ||
-              compact === "×" + desiredCount ||
-              compact === desiredCount + "images" ||
-              compact === desiredCount + "image";
+        const triggerText = () => settingsTrigger.innerText || settingsTrigger.textContent || "";
+        if (!countPattern.test(triggerText())) {
+          const countButtons = [...document.querySelectorAll(
+            'button, [role="radio"], [role="option"], .mat-button-toggle-button'
+          )].filter(visible);
+          const countButton = countButtons.find(element => {
+            const text = optionText(element).replace(/\\s+/g, "");
+            return text === "x" + desiredCount || text === "×" + desiredCount ||
+              text === desiredCount + "x" || text === desiredCount + "×";
           });
-          if (!chosen) return { ok: false, message: "Could not find ×" + desiredCount + " in Flow's image-count options. No prompt was sent." };
+          if (!countButton) {
+            return { ok: false, message: "Could not find the ×" + desiredCount + " image-count button in the open Flow Settings panel. No prompt was sent." };
+          }
+          await click(countButton);
         }
 
-        await sleep(250);
-        const currentModelButton = document.querySelector('button[aria-label="Select model family"]');
-        const currentModel = clean(currentModelButton && currentModelButton.innerText);
+        await sleep(350);
+        modelButton = document.querySelector('button[aria-label="Select model family"]');
         ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
+        const currentModel = clean(modelButton && modelButton.innerText);
         const currentRatio = clean((ratioButton && ratioButton.getAttribute("aria-label")) + " " + (ratioButton && ratioButton.innerText));
-        const currentSettingsTrigger = document.querySelector('button[aria-label="Settings trigger"]');
-        const currentCount = currentSettingsTrigger ? currentSettingsTrigger.innerText || "" : "";
+        const currentCount = triggerText();
         if (!currentModel.includes(clean(modelLabel))) {
           return { ok: false, message: "Flow model verification failed. Expected " + modelLabel + ". No prompt was sent." };
         }
