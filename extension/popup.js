@@ -417,6 +417,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("testOnePrompt").addEventListener("click", async () => {
+    // Safety rule: do not generate until extension settings are applied to Flow and verified.
+    setStatus("Generation paused: extension-to-Flow settings sync is not implemented yet. The extension's model, aspect ratio, image count, quality and speed must be applied before generating.");
+    return;
     const testButton = $("testOnePrompt");
     if (!queue.length) {
       setStatus("Please enter one prompt and click Load Prompts first.");
