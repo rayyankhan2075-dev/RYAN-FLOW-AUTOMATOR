@@ -34,115 +34,53 @@ document.addEventListener("DOMContentLoaded", async () => {
         target: { tabId: tab.id },
         func: async ({ dataUrl, fileName, mimeType }) => {
           const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-          const visible = el => {
-            const r = el.getBoundingClientRect(), st = getComputedStyle(el);
-            return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
+          const visible = el => { const r=el.getBoundingClientRect(), st=getComputedStyle(el); return r.width>0&&r.height>0&&st.display!=="none"&&st.visibility!=="hidden"; };
+          const clean = v => String(v||"").replace(/\s+/g," ").trim().toLowerCase();
+          const boxSelector='[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]';
+          const box=document.querySelector(boxSelector);
+          if(!box)return {ok:false,message:"Image prompt box not found."};
+          const br=box.getBoundingClientRect();
+          const plus=[...document.querySelectorAll("button,[role='button']")].filter(visible).map(el=>{const r=el.getBoundingClientRect();return {el,r,score:Math.abs(r.top+r.height/2-(br.top+br.height/2))+Math.abs(r.left+r.width/2-(br.left-22))};}).filter(x=>x.r.right<=br.left+8&&x.r.left>=br.left-95&&Math.abs(x.r.top+x.r.height/2-(br.top+br.height/2))<70).sort((x,y)=>x.score-y.score)[0];
+          if(!plus)return {ok:false,message:"Image prompt '+' icon not found."};
+          plus.el.click();await sleep(800);
+          const labelOf=el=>clean([el.innerText,el.textContent,el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("alt")].filter(Boolean).join(" "));
+          const clickText=async regex=>{
+            const candidates=[...document.querySelectorAll("button,[role='button'],[role='menuitem'],[role='option'],label,div,span")].filter(visible).filter(el=>regex.test(labelOf(el))).sort((x,y)=>{const a=x.getBoundingClientRect(),b=y.getBoundingClientRect();return a.width*a.height-b.width*b.height;});
+            if(!candidates.length)return false;
+            const target=candidates[0].closest("button,[role='button'],[role='menuitem'],[role='option'],label")||candidates[0];
+            target.click();await sleep(700);return true;
           };
-          const clean = v => String(v || "").replace(/\\s+/g, " ").trim().toLowerCase();
-          const box = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-          if (!box) return { ok: false, message: "Image prompt box not found. Reference was not attached." };
-
-          // If this same reference is already visible in the Image composer, keep it.
-          const composer = (() => {
-            let node = box;
-            for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
-              if (node.querySelectorAll("img").length) return node;
-            }
-            return box.parentElement?.parentElement || box.parentElement;
-          })();
-          const composerHasImage = () => composer && [...composer.querySelectorAll("img")].some(img =>
-            visible(img) && img.complete && img.naturalWidth > 0
-          );
-          if (composerHasImage()) return { ok: true, message: "Character reference is already attached to the Image composer." };
-
-          // The Image-mode plus control sits immediately to the left of the prompt box.
-          const boxRect = box.getBoundingClientRect();
-          const plus = [...document.querySelectorAll("button,[role='button']")].filter(visible).map(el => {
-            const r = el.getBoundingClientRect();
-            return { el, r, score: Math.abs((r.top + r.height/2) - (boxRect.top + boxRect.height/2)) + Math.abs((r.left + r.width/2) - (boxRect.left - 22)) };
-          }).filter(x =>
-            x.r.right <= boxRect.left + 8 &&
-            x.r.left >= boxRect.left - 90 &&
-            Math.abs((x.r.top + x.r.height/2) - (boxRect.top + boxRect.height/2)) < 65
-          ).sort((a,b)=>a.score-b.score)[0];
-          if (!plus) return { ok: false, message: "Image prompt '+' button was not found. Reference was not attached." };
-          plus.el.click();
-          await sleep(700);
-
-          // Flow's asset picker UI can render "Upload media" as nested text,
-          // a menu item, a custom div, or a button with an aria-label/title.
-          // Find the visible text node's smallest matching element, then click
-          // its nearest actionable ancestor instead of requiring an exact role.
-          const uploadCandidates = [...document.querySelectorAll(
-            "button,[role='button'],[role='menuitem'],[role='option'],label,div,span"
-          )].filter(el => {
-            if (!visible(el)) return false;
-            const label = clean([
-              el.innerText, el.textContent, el.getAttribute("aria-label"),
-              el.getAttribute("title"), el.getAttribute("data-testid")
-            ].filter(Boolean).join(" "));
-            return label === "upload media" || label.startsWith("upload media ") ||
-              label.includes("upload media");
-          }).sort((a, b) => {
-            const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
-            return (ar.width * ar.height) - (br.width * br.height);
-          });
-          let upload = uploadCandidates[0] || null;
-          if (upload) {
-            const actionable = upload.closest("button,[role='button'],[role='menuitem'],label") || upload;
-            actionable.click();
-          } else {
-            // Some Flow builds expose a hidden file input directly from the
-            // asset picker without a visible text control.
-            const existingPickerInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
-              !el.disabled && (!el.accept || /image|\\*/i.test(el.accept))
-            );
-            if (!existingPickerInput) {
-              const pickerText = [...document.querySelectorAll("body *")].filter(el => {
-                if (!visible(el)) return false;
-                const t = clean(el.innerText || el.textContent);
-                return t && t.length < 500 && /upload|media|file/i.test(t);
-              }).slice(-12).map(el => ({
-                tag: el.tagName.toLowerCase(), role: el.getAttribute("role") || "",
-                aria: el.getAttribute("aria-label") || "",
-                text: clean(el.innerText || el.textContent).slice(0, 120)
-              }));
-              return { ok: false, message: "Image picker is open, but Flow's Upload media control was not identifiable. Visible picker labels: " + JSON.stringify(pickerText) };
-            }
+          // Use the already uploaded RYAN.png from Flow's gallery after first upload.
+          let selected=await clickText(/^ryan\.png(?:\s|$)/i);
+          if(!selected){
+            const upload=await clickText(/\bupload media\b/i);
+            if(!upload)return {ok:false,message:"Picker opened, but saved RYAN.png and Upload media were not found."};
+            await sleep(700);
+            const input=[...document.querySelectorAll('input[type="file"]')].find(el=>!el.disabled&&(!el.accept||/image|\*/i.test(el.accept)));
+            if(!input)return {ok:false,message:"Upload media did not open an image file input."};
+            try{
+              const blob=await(await fetch(dataUrl)).blob();
+              const file=new File([blob],fileName||"RYAN.png",{type:mimeType||blob.type||"image/png"});
+              const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;
+              input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
+            }catch(err){return {ok:false,message:"Could not upload RYAN.png: "+(err?.message||String(err))};}
+            await sleep(1800);
           }
-          await sleep(900);
-
-          // Flow creates/activates its file input after Upload media is selected.
-          let fileInput = [...document.querySelectorAll('input[type="file"]')].find(el =>
-            !el.disabled && (!el.accept || /image|\\*/i.test(el.accept))
-          );
-          if (!fileInput) return { ok: false, message: "Flow's Upload media action did not expose an image file input." };
-
-          try {
-            const response = await fetch(dataUrl);
-            const blob = await response.blob();
-            const file = new File([blob], fileName || "RYAN.png", { type: mimeType || blob.type || "image/png" });
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            fileInput.files = transfer.files;
-            fileInput.dispatchEvent(new Event("input", { bubbles: true }));
-            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-          } catch (error) {
-            return { ok: false, message: "Could not send RYAN.png to Flow: " + (error?.message || String(error)) };
+          const add=await clickText(/\badd to prompt\b/i);
+          if(!add){
+            const actions=[...document.querySelectorAll("button,[role='button'],[role='menuitem']")].filter(visible).map(labelOf).filter(Boolean).slice(-25);
+            return {ok:false,message:"RYAN.png selected, but Add to prompt was not found. Visible actions: "+JSON.stringify(actions)};
           }
-
-          const started = Date.now();
-          while (Date.now() - started < 15000) {
-            // Flow's uploaded reference appears as a thumbnail attached to the composer.
-            const currentBox = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
-            let node = currentBox;
-            for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
-              const thumbs = [...node.querySelectorAll("img")].filter(img => visible(img) && img.complete && img.naturalWidth > 0);
-              if (thumbs.length) return { ok: true, message: "RYAN character reference attached to Image prompt." };
+          const started=Date.now();
+          while(Date.now()-started<12000){
+            let node=document.querySelector(boxSelector);
+            for(let i=0;i<8&&node;i++,node=node.parentElement){
+              const imgs=[...node.querySelectorAll("img")].filter(img=>visible(img)&&img.complete&&img.naturalWidth>0);
+              if(imgs.length||labelOf(node).includes("ryan.png"))return {ok:true,message:"RYAN.png added to Image prompt."};
             }
-            await sleep(500);
+            await sleep(400);
           }
-          return { ok: false, message: "Flow did not show the RYAN reference thumbnail in the Image composer. Generation stopped to prevent an unreferenced image." };
+          return {ok:false,message:"Add to prompt was clicked, but RYAN.png could not be verified in the Image composer."};
         },
         args: [{ dataUrl: reference.dataUrl, fileName: reference.name, mimeType: reference.type }]
       });
