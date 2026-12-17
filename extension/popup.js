@@ -129,7 +129,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     autoDownload = saved.autoDownload !== false;
     refreshEvery = saved.refreshEvery || "off";
     characterReference = saved.characterReference || null;
-    queue = Array.isArray(saved.promptQueue) ? saved.promptQueue : [];
+    // Migrate older queues: keep the character image only once in characterReference,
+    // never duplicate its large base64 data URL inside every prompt item.
+    queue = Array.isArray(saved.promptQueue)
+      ? saved.promptQueue.map(item => ({
+          prompt: String(item?.prompt || ""),
+          versions: Number(item?.versions || 0)
+        })).filter(item => item.prompt)
+      : [];
+    try {
+      await chrome.storage.local.set({ promptQueue: queue });
+    } catch (error) {
+      console.warn("Could not compact the saved prompt queue:", error);
+    }
 
     Object.keys(settingDefaults).forEach(key => {
       setChoice(key, saved[key] !== undefined ? saved[key] : settingDefaults[key]);
@@ -156,7 +168,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=item.characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
@@ -227,11 +239,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       $("referenceStatus").textContent =
         "Selected and saved: " + file.name + ". This image will be attached to every prompt when you load the queue.";
       setStatus("Character reference saved.");
-      if (queue.length) {
-        queue = queue.map(item => ({ ...item, characterReference }));
-        await chrome.storage.local.set({ promptQueue: queue });
-        renderQueue();
-      }
+      renderQueue();
     } catch (error) {
       setStatus(error.message);
     }
@@ -239,17 +247,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   $("loadPrompts").addEventListener("click", async () => {
     const prompts = $("prompts").value.split(/\r?\n/).map(prompt => prompt.trim()).filter(Boolean);
-    queue = prompts.map(prompt => ({
-      prompt,
-      versions: 0,
-      characterReference: characterReference
-        ? { name: characterReference.name, type: characterReference.type, dataUrl: characterReference.dataUrl }
-        : null
-    }));
-    await chrome.storage.local.set({ promptQueue: queue });
-    renderQueue();
-    setStatus(queue.length + " prompts loaded. " +
-      (characterReference ? "Character reference attached to every prompt." : "No character reference selected."));
+    queue = prompts.map(prompt => ({ prompt, versions: 0 }));
+    try {
+      await chrome.storage.local.set({ promptQueue: queue });
+      renderQueue();
+      setStatus(queue.length + " prompts loaded. " +
+        (characterReference ? "Character reference saved once and associated with the queue." : "No character reference selected."));
+    } catch (error) {
+      setStatus("Could not save prompts: " + (error?.message || String(error)) +
+        ". Try a smaller character-reference image or clear the old saved queue.");
+    }
   });
 
   $("openFlow").addEventListener("click", async () => {
