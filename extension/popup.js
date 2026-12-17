@@ -274,6 +274,23 @@ document.addEventListener("DOMContentLoaded", async () => {
               item.text + " " + item.aria + " " + item.cls
             )
           ).slice(-60);
+          const modelControl = document.querySelector('button[aria-label="Select model family"]');
+          const ratioControl = document.querySelector('button[aria-label^="Aspect ratio:"]');
+          let settingsRoot = modelControl;
+          while (settingsRoot && ratioControl && !settingsRoot.contains(ratioControl)) {
+            settingsRoot = settingsRoot.parentElement;
+          }
+          const settingsPanelControls = settingsRoot ? [...settingsRoot.querySelectorAll(
+            'button, [role="button"], [role="radio"], [role="option"], [role="switch"], [aria-pressed], [class*="toggle"]'
+          )].filter(visible).map(element => ({
+            tag: element.tagName.toLowerCase(),
+            role: element.getAttribute("role") || "",
+            aria: element.getAttribute("aria-label") || "",
+            text: (element.innerText || element.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 100),
+            selected: element.getAttribute("aria-pressed") || element.getAttribute("aria-selected") || element.getAttribute("aria-checked") || "",
+            cls: String(element.className || "").slice(0, 140),
+            html: element.outerHTML.slice(0, 260)
+          })).slice(0, 100) : [];
           const fields = [...document.querySelectorAll(
             'textarea, input:not([type="file"]), [contenteditable="true"], [role="textbox"]'
           )].filter(visible);
@@ -375,6 +392,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             pageTitle: document.title,
             settingsTriggerFound: false,
             settingsMenuOptions,
+            settingsPanelControls,
             activeElementInfo,
             promptBoxFound: fields.length > 0,
             generateButtonFound: !!actionButton,
@@ -398,6 +416,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         (result.promptBoxFound ? "FOUND" : "NOT FOUND") +
         " | Generate/action button: " + (result.generateButtonFound ? "FOUND (" + result.buttonDetection + (result.buttonLabel ? ": " + result.buttonLabel : "") + ")" : "NOT FOUND") +
         (result.settingsMenuOptions && result.settingsMenuOptions.length ? " | Flow settings/menu candidates: " + result.settingsMenuOptions.map(item => item.tag + "[role=" + item.role + ",aria=" + item.aria + ",text=" + item.text + ",selected=" + item.selected + ",class=" + item.cls + "]").join(" || ") : " | No visible Flow settings menu options detected") +
+        (result.settingsPanelControls && result.settingsPanelControls.length ? " | Settings panel controls: " + result.settingsPanelControls.map(item => item.tag + "[role=" + item.role + ",aria=" + item.aria + ",text=" + item.text + ",selected=" + item.selected + ",class=" + item.cls + ",html=" + item.html + "]").join(" || ") : " | Settings panel controls: NOT FOUND") +
         (result.nextTabStops && result.nextTabStops.length ? " | Next keyboard controls: " + result.nextTabStops.join(" | ") : "") +
         (result.nearbyControls && result.nearbyControls.length ? " | Nearby Flow controls: " + result.nearbyControls.join(" || ") : "") +
         (result.composerText ? " | Composer text: " + result.composerText : "") +
