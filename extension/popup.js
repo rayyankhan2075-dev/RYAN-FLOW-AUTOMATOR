@@ -494,10 +494,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         await sleep(250);
-        const currentModel = clean(modelButton.innerText);
+        const currentModelButton = document.querySelector('button[aria-label="Select model family"]');
+        const currentModel = clean(currentModelButton && currentModelButton.innerText);
         ratioButton = document.querySelector('button[aria-label^="Aspect ratio:"]');
         const currentRatio = clean((ratioButton && ratioButton.getAttribute("aria-label")) + " " + (ratioButton && ratioButton.innerText));
-        const currentCount = settingsTrigger.innerText || "";
+        const currentSettingsTrigger = document.querySelector('button[aria-label="Settings trigger"]');
+        const currentCount = currentSettingsTrigger ? currentSettingsTrigger.innerText || "" : "";
         if (!currentModel.includes(clean(modelLabel))) {
           return { ok: false, message: "Flow model verification failed. Expected " + modelLabel + ". No prompt was sent." };
         }
