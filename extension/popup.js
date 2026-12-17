@@ -16,6 +16,72 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function setStatus(message) { status.textContent = message; }
 
+  async function generateQueueItem(index) {
+    const item = queue[index];
+    const tabs = await chrome.tabs.query({});
+    const tab = tabs.find(t => typeof t.url === "string" && t.url.startsWith("https://flow.google.com/"));
+    if (!tab) throw new Error("Google Flow tab not found. Open Flow first.");
+    const settings = await applyFlowSettings(tab.id);
+    if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
+    const snap = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>[...document.images].map(i=>i.currentSrc||i.src).filter(Boolean)});
+    const oldSources = snap?.[0]?.result || [];
+    const prep = await chrome.scripting.executeScript({
+      target:{tabId:tab.id},
+      func:async prompt=>{
+        const box=document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+        if(!box) return {ok:false,message:"Flow prompt box not found."};
+        box.focus(); document.execCommand("selectAll",false,null); document.execCommand("insertText",false,prompt);
+        box.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:prompt}));
+        box.dispatchEvent(new Event("change",{bubbles:true}));
+        await new Promise(r=>setTimeout(r,900));
+        if(!(box.innerText||box.textContent||"").trim().includes(prompt.trim())) return {ok:false,message:"Prompt could not be verified."};
+        const btn=document.querySelector('button[aria-label="Start generation"]');
+        if(!btn||btn.disabled||btn.getAttribute("aria-disabled")==="true") return {ok:false,message:"Flow Generate button is unavailable."};
+        btn.scrollIntoView({block:"center"}); await new Promise(r=>setTimeout(r,200));
+        const r=btn.getBoundingClientRect(); return {ok:true,x:r.left+r.width/2,y:r.top+r.height/2};
+      },args:[item.prompt]
+    });
+    const point=prep?.[0]?.result;
+    if(!point?.ok) throw new Error(point?.message||"Could not prepare prompt.");
+    await chrome.tabs.update(tab.id,{active:true});
+    if(tab.windowId!==undefined) await chrome.windows.update(tab.windowId,{focused:true});
+    let attached=false;
+    try {
+      await chrome.debugger.attach({tabId:tab.id},"1.3"); attached=true;
+      for(const type of ["mouseMoved","mousePressed","mouseReleased"]) await chrome.debugger.sendCommand({tabId:tab.id},"Input.dispatchMouseEvent",{type,x:point.x,y:point.y,button:type==="mouseMoved"?"none":"left",clickCount:1});
+    } finally { if(attached) try{await chrome.debugger.detach({tabId:tab.id});}catch(_){} }
+    setStatus("Prompt "+String(index+1).padStart(3,"0")+": waiting for a new Flow image...");
+    const detected=await chrome.scripting.executeScript({
+      target:{tabId:tab.id},
+      func:async old=>{
+        const previous=new Set(old), started=Date.now(); let last=[];
+        while(Date.now()-started<150000){
+          const urls=[...new Set([...document.images].filter(i=>{
+            const s=i.currentSrc||i.src, r=i.getBoundingClientRect(), c=getComputedStyle(i);
+            return s&&!previous.has(s)&&i.complete&&i.naturalWidth>=256&&i.naturalHeight>=256&&r.width>180&&r.height>180&&c.display!=="none"&&c.visibility!=="hidden";
+          }).map(i=>i.currentSrc||i.src))];
+          if(urls.length){if(urls.join("|")===last.join("|")) return urls; last=urls;}
+          await new Promise(r=>setTimeout(r,1500));
+        } return last;
+      },args:[oldSources]
+    });
+    const urls=detected?.[0]?.result||[];
+    if(!urls.length) throw new Error("New image was not detected. Flow may use a protected or blob image URL.");
+    const saved=await chrome.storage.local.get(["autoDownload","destinationFolder"]);
+    let version=Number(item.versions||0);
+    for(const url of urls){
+      version++;
+      if(saved.autoDownload!==false){
+        const response=await chrome.runtime.sendMessage({action:"RYAN_DOWNLOAD_IMAGE",url,folder:saved.destinationFolder||"RYAN FLOW OUTPUT",filename:String(index+1).padStart(3,"0")+"_v"+version+".png"});
+        if(!response?.ok) throw new Error("Extension download failed: "+(response?.error||"unknown error"));
+      }
+    }
+    item.versions=version;
+    await chrome.storage.local.set({promptQueue:queue});
+    renderQueue();
+    setStatus(urls.length+" image(s) detected. "+(saved.autoDownload===false?"Auto-download OFF; nothing downloaded.":"Extension download started with versioned names."));
+  }
+
   function setChoice(group, value) {
     generationSettings[group] = String(value);
     const container = document.querySelector('[data-setting="' + group + '"]');
@@ -80,45 +146,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function renderQueue() {
-    const list = $("queueList");
-    $("queueCount").textContent = "(" + queue.length + ")";
-    list.replaceChildren();
-    if (!queue.length) {
-      const empty = document.createElement("p");
-      empty.className = "note";
-      empty.textContent = "Your prompts will appear here after you click Load Prompts.";
-      list.appendChild(empty);
-      return;
-    }
-    queue.forEach((item, index) => {
-      const card = document.createElement("article");
-      card.className = "queue-item";
-      const top = document.createElement("div");
-      top.className = "queue-top";
-      const number = document.createElement("span");
-      number.className = "queue-number";
-      number.textContent = "Prompt " + String(index + 1).padStart(3, "0");
-      const remove = document.createElement("button");
-      remove.className = "secondary small-button";
-      remove.type = "button";
-      remove.textContent = "Remove";
-      remove.addEventListener("click", async () => {
-        queue.splice(index, 1);
-        renderQueue();
-        await chrome.storage.local.set({ promptQueue: queue });
-        setStatus("Prompt removed from queue.");
-      });
-      top.append(number, remove);
-      const prompt = document.createElement("div");
-      prompt.className = "queue-prompt";
-      prompt.textContent = item.prompt;
-      const ref = document.createElement("div");
-      ref.className = "queue-ref";
-      ref.textContent = item.characterReference
-        ? "Character reference attached: " + item.characterReference.name
-        : "Character reference: none";
-      card.append(top, prompt, ref);
-      list.appendChild(card);
+    const list=$("queueList"); $("queueCount").textContent="("+queue.length+")"; list.replaceChildren();
+    if(!queue.length){const empty=document.createElement("p");empty.className="note";empty.textContent="Your prompts will appear here after you click Load Prompts.";list.appendChild(empty);return;}
+    queue.forEach((item,index)=>{
+      const card=document.createElement("article");card.className="queue-item";
+      const top=document.createElement("div");top.className="queue-top";
+      const number=document.createElement("span");number.className="queue-number";number.textContent="Prompt "+String(index+1).padStart(3,"0")+" · "+(item.versions||0)+" generated";
+      const remove=document.createElement("button");remove.className="secondary small-button";remove.type="button";remove.textContent="Remove";
+      remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
+      top.append(number,remove);
+      const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=item.characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
+      const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
+      regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
+      card.append(top,prompt,ref,regen);list.appendChild(card);
     });
   }
 
@@ -200,6 +241,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const prompts = $("prompts").value.split(/\r?\n/).map(prompt => prompt.trim()).filter(Boolean);
     queue = prompts.map(prompt => ({
       prompt,
+      versions: 0,
       characterReference: characterReference
         ? { name: characterReference.name, type: characterReference.type, dataUrl: characterReference.dataUrl }
         : null
@@ -697,7 +739,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       setStatus("Please enter prompts and click Load Prompts first.");
       return;
     }
-    setStatus(queue.length + " prompts are queued. Automatic Flow generation and reference uploading are not implemented yet.");
+    setStatus("Queue started. Generating prompts in order...");
+    for (let i=0;i<queue.length;i++) { try { await generateQueueItem(i); } catch(e) { setStatus("Queue paused at Prompt "+String(i+1).padStart(3,"0")+": "+(e.message||String(e))); break; } }
   });
 
   $("stopQueue").addEventListener("click", () => {
