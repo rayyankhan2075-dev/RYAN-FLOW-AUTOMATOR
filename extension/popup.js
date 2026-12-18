@@ -17,80 +17,104 @@ document.addEventListener("DOMContentLoaded", async () => {
   function setStatus(message) { status.textContent = message; }
 
   async function attachCharacterReference(tabId) {
-    if (!characterReference || !characterReference.dataUrl) {
-      return { ok: true, skipped: true };
-    }
+    if (!characterReference || !characterReference.dataUrl) return { ok: true, skipped: true };
 
     const injected = await chrome.scripting.executeScript({
       target: { tabId },
       func: async ({ dataUrl, fileName, mimeType }) => {
         const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-        const visible = element => {
-          const rect = element.getBoundingClientRect();
-          const style = getComputedStyle(element);
-          return rect.width > 0 && rect.height > 0 &&
-            style.display !== "none" && style.visibility !== "hidden";
+        const visible = el => {
+          const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
         };
-
-        // Use Flow's already-mounted file input directly. Do not open the + menu,
-        // Upload Media dialog, or Gallery.
-        const inputs = [...document.querySelectorAll('input[type="file"]')];
-        const input = inputs.find(element =>
-          /image|\*/i.test(element.accept || "") || !element.accept
-        );
-        if (!input) {
-          return {
-            ok: false,
-            message: "Flow's direct image-upload input was not found. Reference character was not attached; generation stopped."
-          };
-        }
-
+        const clean = value => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
+        const click = async el => {
+          if (!el || !visible(el)) return false;
+          el.scrollIntoView({ block: "center", inline: "center" });
+          el.click();
+          await sleep(450);
+          return true;
+        };
         try {
-          const response = await fetch(dataUrl);
-          if (!response.ok) throw new Error("Could not read the saved reference image.");
-          const blob = await response.blob();
-          const file = new File([blob], fileName || "character-reference.png", {
-            type: mimeType || blob.type || "image/png",
-            lastModified: Date.now()
+          // 1) Click the + control next to Flow's prompt composer.
+          const composer = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          if (!composer) return { ok: false, message: "Flow prompt box not found; reference attachment stopped." };
+          const cr = composer.getBoundingClientRect();
+          const nearby = [...document.querySelectorAll('button,[role="button"]')].filter(el => {
+            if (!visible(el)) return false;
+            const r = el.getBoundingClientRect();
+            return r.bottom >= cr.top - 130 && r.top <= cr.bottom + 130 &&
+              r.left >= cr.left - 110 && r.left <= cr.right + 110;
           });
+          let plus = nearby.find(el => {
+            const label = clean([el.innerText, el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("data-tooltip")].join(" "));
+            return /add|attach|upload|media|ingredient|plus/.test(label) || label === "+";
+          });
+          if (!plus) plus = nearby.find(el => {
+            const r = el.getBoundingClientRect();
+            return !!el.querySelector("svg") && r.left <= cr.left + 30 &&
+              r.top >= cr.top - 90 && r.bottom <= cr.bottom + 110;
+          });
+          if (!plus) return { ok: false, message: "Flow + icon beside the prompt was not found." };
+          await click(plus);
+
+          // 2) Choose Upload Media from the + menu.
+          const menuEnd = Date.now() + 6000;
+          let upload = null;
+          while (Date.now() < menuEnd && !upload) {
+            upload = [...document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"]')]
+              .filter(visible).find(el => /upload\\s+media/i.test(clean(el.innerText || el.textContent || el.getAttribute("aria-label"))));
+            if (!upload) await sleep(200);
+          }
+          if (!upload) return { ok: false, message: "The + menu opened, but Upload Media was not found." };
+          await click(upload);
+
+          // 3) Supply the saved reference image to Flow's newly opened upload input.
+          const inputEnd = Date.now() + 10000;
+          let input = null;
+          while (Date.now() < inputEnd && !input) {
+            input = [...document.querySelectorAll('input[type="file"]')].find(el => !el.accept || /image|\\*/i.test(el.accept));
+            if (!input) await sleep(200);
+          }
+          if (!input) return { ok: false, message: "Upload Media opened, but its image file input did not appear." };
+          const response = await fetch(dataUrl);
+          if (!response.ok) throw new Error("Could not read the saved RYAN.png image.");
+          const blob = await response.blob();
+          const file = new File([blob], fileName || "RYAN.png", { type: mimeType || blob.type || "image/png", lastModified: Date.now() });
           const transfer = new DataTransfer();
           transfer.items.add(file);
           input.files = transfer.files;
           input.dispatchEvent(new Event("input", { bubbles: true }));
           input.dispatchEvent(new Event("change", { bubbles: true }));
-          await sleep(1200);
 
-          if (!input.files || input.files.length !== 1 ||
-              input.files[0].name !== file.name || input.files[0].size !== file.size) {
-            return {
-              ok: false,
-              message: "Flow did not accept the reference character file. Generation stopped."
-            };
+          // 4) Wait for Flow's attachment screen and press Add to prompt.
+          const addEnd = Date.now() + 15000;
+          let add = null;
+          while (Date.now() < addEnd && !add) {
+            add = [...document.querySelectorAll('button,[role="button"]')].filter(visible).find(el =>
+              /^add\\s+to\\s+prompt$/i.test(clean(el.innerText || el.textContent)) &&
+              !el.disabled && el.getAttribute("aria-disabled") !== "true"
+            );
+            if (!add) await sleep(250);
           }
+          if (!add) return { ok: false, message: "RYAN.png was uploaded, but Flow's Add to prompt button did not appear." };
+          await click(add);
+          await sleep(1000);
 
-          const previewVisible = [...document.querySelectorAll("img")].some(image => {
-            if (!visible(image)) return false;
-            const src = image.currentSrc || image.src || "";
-            return src.startsWith("blob:") || src === dataUrl;
-          });
-          if (!previewVisible) {
-            return {
-              ok: false,
-              message: "Reference file was passed to Flow, but its attachment preview could not be verified. Generation stopped."
-            };
-          }
-          return { ok: true, message: "Reference character attached and preview verified." };
+          // Confirm the reference is now visible in the prompt composer.
+          const currentComposer = document.querySelector('[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]');
+          const area = currentComposer && (currentComposer.parentElement?.parentElement || currentComposer.parentElement);
+          const confirmed = area && [...area.querySelectorAll("img,[role=img]")].some(visible);
+          if (!confirmed) return { ok: false, message: "Add to prompt was clicked, but the attached character could not be verified. Generation stopped." };
+          return { ok: true, message: "RYAN character attached to prompt." };
         } catch (error) {
-          return {
-            ok: false,
-            message: "Reference character upload failed: " + (error?.message || String(error))
-          };
+          return { ok: false, message: "Automatic RYAN character attachment failed: " + (error?.message || String(error)) };
         }
       },
       args: [{
         dataUrl: characterReference.dataUrl,
-        fileName: characterReference.name,
-        mimeType: characterReference.type
+        fileName: characterReference.name || "RYAN.png",
+        mimeType: characterReference.type || "image/png"
       }]
     });
     return injected && injected[0] && injected[0].result;
