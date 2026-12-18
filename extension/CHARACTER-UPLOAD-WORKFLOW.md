@@ -1,47 +1,47 @@
-# RYAN.png automatic attachment — required workflow
+# RYAN.png automatic reference attachment
 
-This document is the source of truth for the RYAN character-reference upload flow. Do not stop after opening **Upload Media**.
+## User requirement
 
-## Saved reference
-- The extension already stores the user's selected character image as `characterReference.dataUrl`, with its original filename and MIME type.
-- Use that saved image for every queued prompt. Do not ask the user to reselect it for every prompt.
-- Do not attach a different character, use a generated substitute, or omit the reference silently.
+The user selects and saves the RYAN character image once in the extension. After prompts are loaded, the extension must automatically make that saved image available to every queued prompt in the active Google Flow project.
 
-## Exact Google Flow sequence
+Normal queue operation must NOT ask the user to open Flow's Gallery, choose a local file, click Open, or manually click Add to prompt. The extension sends the prompt and reference together. Generation must stop if the reference cannot be confirmed.
 
-For EACH prompt, the extension must complete and verify this sequence before entering/clicking Generate:
+## Important distinction
 
-1. Find the Google Flow prompt composer.
-2. Click the **+** control beside the composer.
-3. Click **Upload Media**.
-4. The ChromeOS native file picker opens. The intended file is the saved `RYAN.png` in Downloads. The user has confirmed the Gallery interaction: select `RYAN.png`, then click **Open**.
-5. After the native picker closes, Flow displays its Library/upload selection view. Find and select the newly uploaded `RYAN.png` (the preview must match the saved reference).
-6. Complete the Library confirmation action. The user has described this as selecting `RYAN.png` and clicking the lower **Open** button; inspect the live UI because the supplied screenshot labels the visible bottom action **Add to prompt**. Never click a guessed button or assume these labels are interchangeable.
-7. Click **Add to prompt** when that action is displayed.
-8. Wait for the Library view to close and verify that the RYAN reference is visibly attached to the prompt composer.
-9. Only after successful verification, enter the queued prompt and start generation.
-10. Repeat the attachment process for every queued prompt.
+The extension stores the image as `characterReference.dataUrl`. That is only local extension storage; it does not mean Flow has received the image. The old implementation tried to click **+ → Upload Media** and then find a page `input[type=file]`. In the user's live ChromeOS session, no accessible file input appeared. That approach is failed and must not be reused as the normal workflow.
 
-## Non-negotiable safety behavior
-- Never report success merely because the Upload Media menu opened or a file picker appeared.
-- Never send a generation prompt until the reference is attached and verified.
-- If any stage is missing, ambiguous, or cannot be automated, pause the queue with a stage-specific error. Do not skip the reference and do not continue to the next prompt.
-- Avoid duplicate attachments if the same prompt is retried; inspect the composer first.
-- Preserve all unrelated extension features and settings.
+## Investigated automatic route
 
-## ChromeOS native picker limitation — implementation warning
+Google's published Flow help says project assets can be referenced by typing `@` followed by the uploaded asset's name in the prompt box, and that uploaded images can be used as visual references/ingredients:
+- https://support.google.com/flow/answer/16729550
+- https://support.google.com/labs/answer/17093911
 
-The Chromebook Gallery/file picker is browser/OS chrome UI, not ordinary page DOM. A content script cannot click inside that native dialog or choose a file from it. The previous implementation's attempt to find `input[type=file]` after clicking **Upload Media** failed in the user's live Flow session with: `Upload Media opened, but its image file input did not appear.`
+Public reverse-engineering projects report an internal Flow image-upload endpoint:
+- `POST https://aisandbox-pa.googleapis.com/v1/flow/uploadImage`
+- JSON body includes `clientContext: { projectId, tool: "PINHOLE" }` and `imageBytes` (raw Base64 without the data URL prefix).
+- A successful response includes `media.name` and `workflow.metadata.displayName`.
 
-Therefore:
-- Do not implement an endless wait for a page input that is not present.
-- Do not claim the complete flow is automated until the extension has a tested, supported way to provide the saved image to Flow.
-- Investigate the actual Flow upload mechanism (including frames/shadow roots and any supported page-owned file input or upload API) before changing selectors.
-- If Flow exposes a page-owned file input, use a supported extension/CDP file-input mechanism and verify the resulting Library asset. If Flow invokes only a native picker with no accessible page-owned input/API, normal content-script automation cannot silently choose the local file; explain the limitation rather than pretending it works.
-- The user does not want to manually use Flow's attachment UI during normal queue runs. Any manual step used during diagnosis is temporary only.
+This is an undocumented internal endpoint, not a supported public API. It can change, and its authentication/session requirements must be verified in the user's actual Flow session before relying on it. Do not hardcode tokens, cookies, project IDs, or media IDs. Do not bypass reCAPTCHA, quotas, billing, or access controls.
 
-## User-provided visual evidence
-The user showed:
-- ChromeOS file picker with `RYAN.png` in Downloads.
-- After choosing the file and clicking **Open**, Google Flow shows a Library view containing `RYAN.png`, its character preview, and a bottom **Add to prompt** action.
-Use these observations as the UI reference, but re-check the live UI because Flow can change.
+## Intended implementation sequence
+
+1. Read the saved image from extension storage.
+2. Identify the active Flow project's real project ID and the authenticated session using the active browser session.
+3. Upload the saved image to that project using Flow's own authenticated session, only if the current endpoint and response are verified.
+4. Confirm the uploaded project asset exists and identify its exact display name/media ID from the response.
+5. For each queued prompt, attach/select that exact project asset using Flow's supported `@asset-name` reference mechanism or another verified UI state transition.
+6. Verify the composer actually contains the reference asset before submitting the prompt.
+7. Generate only after verification; otherwise pause the queue with a stage-specific error.
+8. Reuse the uploaded asset for later prompts in the same project; re-upload only if the project changes or Flow confirms the asset is unavailable.
+
+## Verification requirements
+
+- Do not infer successful upload from an HTTP request being sent; require a successful response with a media ID.
+- Do not infer successful attachment from merely inserting the text `@RYAN.png`; confirm Flow resolves/selects the actual asset in the prompt.
+- Do not claim success from code inspection alone. Test in the user's live Flow session.
+- Do not generate if the reference is missing, ambiguous, or unverified.
+- Preserve the existing model/aspect-ratio/image-count settings, prompt queue, and auto-download behavior.
+
+## Current status
+
+The native-picker implementation is known to fail and is not the intended solution. The project-asset upload plus `@asset-name` route is a promising investigation based on public Flow help and third-party runtime research, but it is NOT yet implemented or verified in the user's account. No code should be changed to assume this route works until upload authentication, active project identification, and prompt-reference selection are confirmed.
