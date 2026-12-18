@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           const r = el.getBoundingClientRect(), s = getComputedStyle(el);
           return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
         };
-        const clean = value => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
+        const clean = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
         const click = async el => {
           if (!el || !visible(el)) return false;
           el.scrollIntoView({ block: "center", inline: "center" });
@@ -63,7 +63,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           let upload = null;
           while (Date.now() < menuEnd && !upload) {
             upload = [...document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"]')]
-              .filter(visible).find(el => /upload\\s+media/i.test(clean(el.innerText || el.textContent || el.getAttribute("aria-label"))));
+              .filter(visible).find(el => /upload\s+media/i.test(clean(el.innerText || el.textContent || el.getAttribute("aria-label"))));
             if (!upload) await sleep(200);
           }
           if (!upload) return { ok: false, message: "The + menu opened, but Upload Media was not found." };
@@ -73,7 +73,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           const inputEnd = Date.now() + 10000;
           let input = null;
           while (Date.now() < inputEnd && !input) {
-            input = [...document.querySelectorAll('input[type="file"]')].find(el => !el.accept || /image|\\*/i.test(el.accept));
+            input = [...document.querySelectorAll('input[type="file"]')].find(el => !el.accept || /image|\*/i.test(el.accept));
             if (!input) await sleep(200);
           }
           if (!input) return { ok: false, message: "Upload Media opened, but its image file input did not appear." };
@@ -92,7 +92,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           let add = null;
           while (Date.now() < addEnd && !add) {
             add = [...document.querySelectorAll('button,[role="button"]')].filter(visible).find(el =>
-              /^add\\s+to\\s+prompt$/i.test(clean(el.innerText || el.textContent)) &&
+              /^add\s+to\s+prompt$/i.test(clean(el.innerText || el.textContent)) &&
               !el.disabled && el.getAttribute("aria-disabled") !== "true"
             );
             if (!add) await sleep(250);
