@@ -1,10 +1,14 @@
 # RYAN FLOW AUTOMATOR
 
-## Character-reference upload workflow
+## Character-reference automation
 
-The required per-prompt RYAN.png attachment sequence, ChromeOS picker behavior, verification rules, and known automation limitation are documented in [extension/CHARACTER-UPLOAD-WORKFLOW.md](extension/CHARACTER-UPLOAD-WORKFLOW.md).
+The extension must use the one saved RYAN character image for every queued prompt. The user must not manually open Flow Gallery, select a local file, or click Add to prompt during normal queue operation.
 
-**Do not treat the character upload as complete merely because Upload Media opened.** The queue must pause unless RYAN.png is attached to the prompt and verified before generation.
+The previous `+ → Upload Media → input[type=file]` implementation failed in the user's live ChromeOS Flow session because no accessible file input appeared. It is not the intended solution.
+
+Google Flow help documents referencing uploaded project assets by typing `@` followed by the asset name. A third-party runtime investigation also reports an internal image-upload endpoint, but this endpoint is undocumented and must be verified in the user's active session before implementation. See [the character-reference workflow](extension/CHARACTER-UPLOAD-WORKFLOW.md).
+
+**Do not claim automatic attachment is complete until the extension has uploaded the saved image into the active project, Flow has resolved it as an actual prompt reference, and a live generation test confirms it.** Stop the queue if reference attachment cannot be verified.
 
 ## Mandatory generation-settings priority
 
@@ -17,8 +21,6 @@ Before the Test 1 Prompt action sends a prompt, the extension attempts to:
 4. Only after successful verification, enter the prompt and click Generate.
 5. Stop without sending the prompt if a control cannot be found, selected or verified.
 
-**Important:** Settings synchronization and the character upload workflow require live Flow-session verification. Do not claim a feature is working based only on code or documentation.
-
 ## Flow settings not currently available
 
 The inspected Flow settings menu did not expose Image Quality (Standard / 2K upscale) or Generation Speed (Slow / Balanced / Fast / Custom) controls. Those two extension preferences cannot currently be applied or verified in Flow.
@@ -27,7 +29,7 @@ The inspected Flow settings menu did not expose Image Quality (Standard / 2K ups
 
 - Extension settings UI and local saving: implemented.
 - Model, aspect ratio and image-count synchronization: code added; live verification required.
-- Character-reference upload: the current implementation still fails to detect an accessible file input after Upload Media in the user's live ChromeOS Flow session. Full automatic RYAN.png attachment is **not yet verified or complete**.
+- Character-reference upload and per-prompt attachment: not yet implemented/verified. The internal project-asset route is under investigation.
 - Prompt queue: generation must stop if the character-reference attachment cannot be verified.
 - Image-quality and generation-speed synchronization: unavailable in the inspected Flow UI.
 - Per-prompt file naming such as 001_v1, 001_v2: not fully implemented or verified.
