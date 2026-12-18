@@ -16,6 +16,86 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function setStatus(message) { status.textContent = message; }
 
+  async function attachCharacterReference(tabId) {
+    if (!characterReference || !characterReference.dataUrl) {
+      return { ok: true, skipped: true };
+    }
+
+    const injected = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: async ({ dataUrl, fileName, mimeType }) => {
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const visible = element => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return rect.width > 0 && rect.height > 0 &&
+            style.display !== "none" && style.visibility !== "hidden";
+        };
+
+        // Use Flow's already-mounted file input directly. Do not open the + menu,
+        // Upload Media dialog, or Gallery.
+        const inputs = [...document.querySelectorAll('input[type="file"]')];
+        const input = inputs.find(element =>
+          /image|\*/i.test(element.accept || "") || !element.accept
+        );
+        if (!input) {
+          return {
+            ok: false,
+            message: "Flow's direct image-upload input was not found. Reference character was not attached; generation stopped."
+          };
+        }
+
+        try {
+          const response = await fetch(dataUrl);
+          if (!response.ok) throw new Error("Could not read the saved reference image.");
+          const blob = await response.blob();
+          const file = new File([blob], fileName || "character-reference.png", {
+            type: mimeType || blob.type || "image/png",
+            lastModified: Date.now()
+          });
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          await sleep(1200);
+
+          if (!input.files || input.files.length !== 1 ||
+              input.files[0].name !== file.name || input.files[0].size !== file.size) {
+            return {
+              ok: false,
+              message: "Flow did not accept the reference character file. Generation stopped."
+            };
+          }
+
+          const previewVisible = [...document.querySelectorAll("img")].some(image => {
+            if (!visible(image)) return false;
+            const src = image.currentSrc || image.src || "";
+            return src.startsWith("blob:") || src === dataUrl;
+          });
+          if (!previewVisible) {
+            return {
+              ok: false,
+              message: "Reference file was passed to Flow, but its attachment preview could not be verified. Generation stopped."
+            };
+          }
+          return { ok: true, message: "Reference character attached and preview verified." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: "Reference character upload failed: " + (error?.message || String(error))
+          };
+        }
+      },
+      args: [{
+        dataUrl: characterReference.dataUrl,
+        fileName: characterReference.name,
+        mimeType: characterReference.type
+      }]
+    });
+    return injected && injected[0] && injected[0].result;
+  }
+
   async function generateQueueItem(index) {
     const item = queue[index];
     const tabs = await chrome.tabs.query({});
@@ -23,6 +103,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!tab) throw new Error("Google Flow tab not found. Open Flow first.");
     const settings = await applyFlowSettings(tab.id);
     if (!settings?.ok) throw new Error(settings?.message || "Could not apply Flow settings.");
+    const reference = await attachCharacterReference(tab.id);
+    if (!reference?.ok) throw new Error(reference?.message || "Reference character could not be attached. Generation stopped.");
     const snap = await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>[...document.images].map(i=>i.currentSrc||i.src).filter(Boolean)});
     const oldSources = snap?.[0]?.result || [];
     const prep = await chrome.scripting.executeScript({
@@ -168,7 +250,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference will be attached automatically before generation.":"Character reference: none";
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
