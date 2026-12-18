@@ -334,7 +334,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       characterReference: characterReference ? {
         name: characterReference.name,
         type: characterReference.type,
-        dataUrl: characterReference.dataUrl
+        attached: true
       } : null
     }));
     try {
