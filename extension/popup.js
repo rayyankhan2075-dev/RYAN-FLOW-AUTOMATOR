@@ -191,7 +191,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     queue = Array.isArray(saved.promptQueue)
       ? saved.promptQueue.map(item => ({
           prompt: String(item?.prompt || ""),
-          versions: Number(item?.versions || 0)
+          versions: Number(item?.versions || 0),
+          characterReference: item?.characterReference ? {
+            name: item.characterReference.name || characterReference?.name || "RYAN.png",
+            type: item.characterReference.type || characterReference?.type || "image/png",
+            dataUrl: characterReference?.dataUrl || item.characterReference.dataUrl || ""
+          } : (characterReference ? {
+            name: characterReference.name,
+            type: characterReference.type,
+            dataUrl: characterReference.dataUrl
+          } : null)
         })).filter(item => item.prompt)
       : [];
     try {
@@ -225,7 +234,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference will be attached automatically before generation.":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";
+      const promptReference = item.characterReference && item.characterReference.dataUrl
+        ? item.characterReference
+        : characterReference;
+      if(promptReference && promptReference.dataUrl){
+        const image=document.createElement("img");
+        image.src=promptReference.dataUrl;
+        image.alt=promptReference.name || "RYAN character reference";
+        const label=document.createElement("span");
+        label.textContent=promptReference.name || "RYAN.png";
+        ref.append(image,label);
+      }else{
+        ref.textContent="Character reference: none";
+      }
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
@@ -304,7 +326,17 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   $("loadPrompts").addEventListener("click", async () => {
     const prompts = $("prompts").value.split(/\r?\n/).map(prompt => prompt.trim()).filter(Boolean);
-    queue = prompts.map(prompt => ({ prompt, versions: 0 }));
+    queue = prompts.map(prompt => ({
+      prompt,
+      versions: 0,
+      // The PNG is associated with each prompt while its large data URL is
+      // stored once in characterReference to avoid duplicating megabytes in storage.
+      characterReference: characterReference ? {
+        name: characterReference.name,
+        type: characterReference.type,
+        dataUrl: characterReference.dataUrl
+      } : null
+    }));
     try {
       await chrome.storage.local.set({ promptQueue: queue });
       renderQueue();
