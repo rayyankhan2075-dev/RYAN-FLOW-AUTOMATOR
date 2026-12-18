@@ -43,10 +43,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     const point=prep?.[0]?.result;
     if(!point?.ok) throw new Error(point?.message||"Could not prepare prompt.");
-    if (characterReference) {
-      setStatus("Prompt " + String(index+1).padStart(3, "0") + ": attaching character reference to Flow...");
-      await attachCharacterReference(tab.id, characterReference);
-    }
     await chrome.tabs.update(tab.id,{active:true});
     if(tab.windowId!==undefined) await chrome.windows.update(tab.windowId,{focused:true});
     let attached=false;
@@ -84,127 +80,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     await chrome.storage.local.set({promptQueue:queue});
     renderQueue();
     setStatus(urls.length+" image(s) detected. "+(saved.autoDownload===false?"Auto-download OFF; nothing downloaded.":"Extension download started with versioned names."));
-  }
-
-  // Upload the saved reference image into Flow's Add ingredients control.
-  // Generation is blocked unless Flow visibly confirms the attachment.
-  async function attachCharacterReference(tabId, reference) {
-    if (!reference || !reference.dataUrl) {
-      throw new Error("Character reference is missing. Select and save it before generating.");
-    }
-
-    const injected = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: async ({ dataUrl, fileName, mimeType }) => {
-        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-        const visible = element => {
-          const rect = element.getBoundingClientRect();
-          const style = getComputedStyle(element);
-          return rect.width > 0 && rect.height > 0 &&
-            style.display !== "none" && style.visibility !== "hidden";
-        };
-        const labelOf = element => [
-          element.innerText,
-          element.textContent,
-          element.getAttribute("aria-label"),
-          element.getAttribute("title"),
-          element.getAttribute("data-tooltip")
-        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim().toLowerCase();
-
-        const promptBox = document.querySelector(
-          '[role="textbox"][contenteditable="true"][aria-label="What do you want to create?"]'
-        );
-        if (!promptBox) return { ok: false, message: "Flow prompt box not found; reference was not attached." };
-
-        const imagesBefore = new Set([...document.images].map(image => image.currentSrc || image.src).filter(Boolean));
-        const fileInputsBefore = new Set([...document.querySelectorAll('input[type="file"]')]);
-
-        const controls = [...document.querySelectorAll('button, [role="button"]')].filter(visible);
-        const addButton = controls.find(element => /add ingredients/.test(labelOf(element))) ||
-          controls.find(element => /add (image|reference)|upload image/.test(labelOf(element)));
-        if (!addButton) {
-          return { ok: false, message: 'Flow "Add ingredients" control was not found. No image was generated.' };
-        }
-
-        addButton.click();
-        await sleep(650);
-
-        let fileInput = [...document.querySelectorAll('input[type="file"]')]
-          .find(input => !fileInputsBefore.has(input) && !input.disabled) ||
-          [...document.querySelectorAll('input[type="file"]')].find(input => !input.disabled);
-
-        if (!fileInput) {
-          const uploadChoice = [...document.querySelectorAll(
-            'button, [role="button"], [role="menuitem"], [role="option"]'
-          )].filter(visible).find(element => /upload (from (computer|device)|image)|from (computer|device)|browse files|choose file/.test(labelOf(element)));
-          if (uploadChoice) {
-            uploadChoice.click();
-            await sleep(500);
-            fileInput = [...document.querySelectorAll('input[type="file"]')]
-              .find(input => !fileInputsBefore.has(input) && !input.disabled) ||
-              [...document.querySelectorAll('input[type="file"]')].find(input => !input.disabled);
-          }
-        }
-
-        if (!fileInput) {
-          return { ok: false, message: "Flow opened Add ingredients, but its image-upload input was not found. No image was generated." };
-        }
-
-        try {
-          const comma = dataUrl.indexOf(",");
-          if (comma < 0) throw new Error("Saved reference image data is invalid.");
-          const header = dataUrl.slice(0, comma);
-          const encoded = dataUrl.slice(comma + 1);
-          const binary = atob(encoded);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          const detectedType = (header.match(/^data:([^;,]+)/i) || [])[1];
-          const file = new File([bytes], fileName || "character-reference.png", {
-            type: mimeType || detectedType || "image/png",
-            lastModified: Date.now()
-          });
-          const transfer = new DataTransfer();
-          transfer.items.add(file);
-          fileInput.files = transfer.files;
-          fileInput.dispatchEvent(new Event("input", { bubbles: true }));
-          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-        } catch (error) {
-          return { ok: false, message: "Could not pass the saved reference image to Flow: " + (error?.message || String(error)) };
-        }
-
-        await sleep(2200);
-        const promptRect = promptBox.getBoundingClientRect();
-        const visibleNewImage = [...document.images].some(image => {
-          const source = image.currentSrc || image.src;
-          if (!source || imagesBefore.has(source) || !image.complete || image.naturalWidth < 32) return false;
-          const rect = image.getBoundingClientRect();
-          const nearComposer = rect.bottom >= promptRect.top - 500 &&
-            rect.top <= promptRect.bottom + 500 &&
-            rect.left >= promptRect.left - 500 &&
-            rect.left <= promptRect.right + 500;
-          return nearComposer && visible(image);
-        });
-        const attachmentControl = [...document.querySelectorAll('button, [role="button"], [aria-label], [title]')]
-          .filter(visible).some(element => /remove (image|ingredient)|delete (image|ingredient)|reference image attached|image attached/.test(labelOf(element)));
-
-        if (!fileInput.files || fileInput.files.length !== 1 || (!visibleNewImage && !attachmentControl)) {
-          return {
-            ok: false,
-            message: "Flow did not visibly confirm the character-reference attachment. Generation stopped to avoid creating an image without your character."
-          };
-        }
-        return { ok: true, message: "Character reference attached and verified in Flow." };
-      },
-      args: [{
-        dataUrl: reference.dataUrl,
-        fileName: reference.name || "character-reference.png",
-        mimeType: reference.type || "image/png"
-      }]
-    });
-
-    const result = injected?.[0]?.result;
-    if (!result?.ok) throw new Error(result?.message || "Character reference could not be attached to Flow.");
-    return result;
   }
 
   function setChoice(group, value) {
@@ -293,7 +168,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       remove.addEventListener("click",async()=>{queue.splice(index,1);renderQueue();await chrome.storage.local.set({promptQueue:queue});setStatus("Prompt removed.");});
       top.append(number,remove);
       const prompt=document.createElement("div");prompt.className="queue-prompt";prompt.textContent=item.prompt;
-      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Reference image will be attached to Flow before generation.":"Character reference: none";
+      const ref=document.createElement("div");ref.className="queue-ref";ref.textContent=characterReference?"Character reference saved (upload into Flow is not automated yet).":"Character reference: none";
       const regen=document.createElement("button");regen.className="small-button";regen.type="button";regen.style.width="100%";regen.style.marginTop="9px";regen.textContent="Generate / Regenerate";
       regen.addEventListener("click",async()=>{regen.disabled=true;try{await generateQueueItem(index);}catch(e){setStatus(e.message||String(e));}finally{regen.disabled=false;}});
       card.append(top,prompt,ref,regen);list.appendChild(card);
