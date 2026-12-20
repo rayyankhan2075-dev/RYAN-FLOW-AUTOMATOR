@@ -15,4 +15,15 @@ uv tool install gflow-cli
 echo 'Starting Google Flow sign-in. Complete the browser login if prompted.'
 gflow auth login --browser chrome
 
+CONFIG_DIR="$HOME/.config/ryan-flow-automator"
+mkdir -p "$CONFIG_DIR"
+chmod 700 "$CONFIG_DIR"
+umask 077
+TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+printf 'GFLOW_DAEMON_TOKEN=%s\\n' "$TOKEN" > "$CONFIG_DIR/daemon.env"
+
+echo
+echo 'Local API security token (copy this into the extension Bearer token field):'
+echo "$TOKEN"
+echo
 echo 'Setup complete. Start the service with ./start-gflow.sh and keep that terminal open.'
