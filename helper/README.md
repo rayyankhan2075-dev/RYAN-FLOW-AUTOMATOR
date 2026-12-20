@@ -12,7 +12,7 @@ chmod +x setup-linux.sh start-gflow.sh
 ./setup-linux.sh
 ```
 
-4. The script installs the third-party PyPI package `gflow-cli` using `uv` and runs its documented Google authentication command. Complete sign-in in the browser if prompted.
+4. The script installs the third-party PyPI package `gflow-cli` using `uv`, runs its documented Google authentication command, creates a private local API token, and prints that token. Complete sign-in in the browser if prompted. Copy the printed token.
 5. Start the service whenever you want to use the extension:
 
 ```bash
@@ -30,14 +30,14 @@ If `uv` is not installed, follow the official installation guide: https://docs.a
 3. Choose **Load unpacked** and select the project's `extension` folder.
 4. Open the RYAN FLOW AUTOMATOR side panel.
 5. Keep API address `http://127.0.0.1:8000`.
-6. Leave bearer token blank because the included launcher binds only to localhost.
+6. Paste the private token printed by `setup-linux.sh` into the Bearer token field. The daemon requires it for browser-extension requests.
 7. Select **Test connection**.
 
 ## Important facts and limitations
 
 - gflow-cli is third-party, not an official Google API. It automates Google Flow using your account; quotas and usage limits apply.
-- gflow-cli documents a headless route only for specific measured combinations. Nano Banana 2.1 (`nano2`) supports the five classic aspect ratios and 1–4 outputs in its measured text-to-image path. Nano Banana 2 Lite (`nano2-lite`) and Nano Banana 3 (`nano3`) are documented as headless for 9:16, one output, without references. Other combinations may open a visible browser or fail without a display.
-- Reference editing can open a visible browser for Nano Banana 2 Lite and Nano Banana 3. The extension blocks unmeasured Nano Lite/Nano 3 aspect/count/reference combinations. The launcher also forces headless mode, so unsupported UI-only shapes should fail rather than open a visible Flow window.
+- gflow-cli documents a headless route only for specific measured combinations. Nano Banana 2.1 (`nano2`) supports the five classic aspect ratios and 1–4 outputs in its measured text-to-image path. Nano Banana 2 Lite (`nano2-lite`) and Nano Banana 3 (`nano3`) are documented as headless for 9:16, one output, without references. Other combinations are unsupported for headless generation.
+- The extension blocks unmeasured Nano Lite/Nano 3 aspect/count/reference combinations. The launcher forces headless mode, so unsupported UI-only shapes should fail rather than open a visible Flow generation window.
 - Per-prompt references can be selected in each queue card. They are sent as image-edit inputs, not registered as native Flow Characters. Native `@Character` mentions are not implemented by this extension.
 - The queue is sequential. Stop takes effect after the current API request returns; it cannot safely cancel a generation already submitted to Flow.
 - Generated images use sequence-based `001_v1`, `001_v2` naming. If automatic download is off, use each image's Download button.
