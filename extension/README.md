@@ -36,3 +36,6 @@ The extension expects:
 See [`../helper/README.md`](../helper/README.md) for ChromeOS Linux setup. The helper scripts install gflow-cli with uv, run the documented `gflow auth login --browser chrome` sign-in command, and launch `gflow serve --host 127.0.0.1 --port 8000`.
 
 The extension now stores uploaded reference image bytes in IndexedDB rather than Chrome's small local-storage quota. References can be enabled or disabled per prompt card. Regenerate marks a prompt pending; press Start queue to submit it again. Stop waits for the current generation request to return. Generated image previews are session-only; downloads and the last ten run summaries remain available as described in the helper README.
+
+
+**Important:** the included helper creates a private daemon token during setup and prints it in the Linux terminal. Paste that value into the extension's Bearer token field. Do not leave it blank: the server checks browser-extension requests using this token.
