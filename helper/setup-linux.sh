@@ -20,7 +20,7 @@ mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
 umask 077
 TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-printf 'GFLOW_DAEMON_TOKEN=%s\\n' "$TOKEN" > "$CONFIG_DIR/daemon.env"
+printf 'GFLOW_DAEMON_TOKEN=%s\n' "$TOKEN" > "$CONFIG_DIR/daemon.env"
 
 echo
 echo 'Local API security token (copy this into the extension Bearer token field):'
