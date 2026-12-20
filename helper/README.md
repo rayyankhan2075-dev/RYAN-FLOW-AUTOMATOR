@@ -19,7 +19,7 @@ chmod +x setup-linux.sh start-gflow.sh
 ./start-gflow.sh
 ```
 
-Keep that terminal running. The local API address is `http://127.0.0.1:8000`. The launcher sets `GFLOW_CLI_BROWSER_VISIBILITY=headless`: unsupported UI-only generation shapes fail instead of opening a visible Flow window. The one-time `gflow auth login` sign-in may still open a browser window.
+Keep that terminal running. The service listens on port `8000` on the Linux container interfaces. The extension first tries `http://penguin.linux.test:8000`, ChromeOS's Linux-container hostname, then localhost fallbacks. The launcher sets `GFLOW_CLI_BROWSER_VISIBILITY=headless`: unsupported UI-only generation shapes fail instead of opening a visible Flow window. The one-time `gflow auth login` sign-in may still open a browser window.
 
 If `uv` is not installed, follow the official installation guide: https://docs.astral.sh/uv/getting-started/installation/ . Reopen Terminal and run `./setup-linux.sh` again.
 
@@ -29,7 +29,7 @@ If `uv` is not installed, follow the official installation guide: https://docs.a
 2. Enable Developer mode.
 3. Choose **Load unpacked** and select the project's `extension` folder.
 4. Open the RYAN FLOW AUTOMATOR side panel.
-5. Keep API address `http://127.0.0.1:8000`.
+5. Keep the API address `http://penguin.linux.test:8000`.
 6. Paste the private token printed by `setup-linux.sh` into the Bearer token field. The daemon requires it for browser-extension requests.
 7. Select **Test connection**.
 
