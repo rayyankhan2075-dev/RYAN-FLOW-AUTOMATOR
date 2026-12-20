@@ -29,3 +29,10 @@ The extension expects:
 - Reference uploads are sent as multipart image-edit requests. gflow-cli's own documented reference limits and model behavior apply.
 - This integration has not been live-tested against the user's Google account or Chromebook. Do not treat a successful API connection test as proof that every model/reference combination works.
 - Do not share account cookies, passwords, or session tokens with anyone.
+
+
+## Local helper included in this branch
+
+See [`../helper/README.md`](../helper/README.md) for ChromeOS Linux setup. The helper scripts install gflow-cli with uv, run the documented `gflow auth login --browser chrome` sign-in command, and launch `gflow serve --host 127.0.0.1 --port 8000`.
+
+The extension now stores uploaded reference image bytes in IndexedDB rather than Chrome's small local-storage quota. References can be enabled or disabled per prompt card. Regenerate marks a prompt pending; press Start queue to submit it again. Stop waits for the current generation request to return. Generated image previews are session-only; downloads and the last ten run summaries remain available as described in the helper README.
