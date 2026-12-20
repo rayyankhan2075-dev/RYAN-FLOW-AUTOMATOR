@@ -1,0 +1,21 @@
+name: Validate extension
+on:
+  push:
+    branches: [image-only-gflow-integration]
+  pull_request:
+    branches: [image-only-gflow-integration]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check extension/popup.js
+          node --check extension/background.js
+          node --check extension/flow.js
+      - name: Validate manifest JSON
+        run: python -c "import json; json.load(open('extension/manifest.json', encoding='utf-8'))"
