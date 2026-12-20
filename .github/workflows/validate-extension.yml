@@ -1,4 +1,4 @@
-name: Validate extension
+name: Validate and package extension
 on:
   push:
     branches: [image-only-gflow-integration]
@@ -19,3 +19,13 @@ jobs:
           node --check extension/flow.js
       - name: Validate manifest JSON
         run: python -c "import json; json.load(open('extension/manifest.json', encoding='utf-8'))"
+      - name: Package extension and helper
+        run: |
+          mkdir -p dist
+          zip -r dist/RYAN-FLOW-AUTOMATOR-Images.zip extension helper README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RYAN-FLOW-AUTOMATOR-Images
+          path: dist/RYAN-FLOW-AUTOMATOR-Images.zip
+          if-no-files-found: error
+          retention-days: 30
