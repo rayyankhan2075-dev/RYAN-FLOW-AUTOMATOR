@@ -13,6 +13,6 @@ set -a
 . "$TOKEN_FILE"
 set +a
 export GFLOW_CLI_BROWSER_VISIBILITY=headless
-echo 'Starting gflow local API on 127.0.0.1:8000 in forced headless mode. Unsupported UI-only shapes will fail instead of opening a visible Flow window.'
+echo 'Starting gflow local API on 0.0.0.0:8000 in forced headless mode. Unsupported UI-only shapes will fail instead of opening a visible Flow window.'
 echo 'Keep this terminal open; Ctrl+C stops it.'
-exec gflow serve --host 127.0.0.1 --port 8000
+exec gflow serve --host 0.0.0.0 --port 8000
