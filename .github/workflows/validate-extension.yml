@@ -3,7 +3,7 @@ on:
   push:
     branches: [image-only-gflow-integration]
   pull_request:
-    branches: [image-only-gflow-integration]
+    branches: [main]
 jobs:
   validate:
     runs-on: ubuntu-latest
