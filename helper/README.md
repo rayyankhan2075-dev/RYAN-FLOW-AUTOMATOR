@@ -19,7 +19,7 @@ chmod +x setup-linux.sh start-gflow.sh
 ./start-gflow.sh
 ```
 
-Keep that terminal running. The local API address is `http://127.0.0.1:8000`.
+Keep that terminal running. The local API address is `http://127.0.0.1:8000`. The launcher sets `GFLOW_CLI_BROWSER_VISIBILITY=headless`: unsupported UI-only generation shapes fail instead of opening a visible Flow window. The one-time `gflow auth login` sign-in may still open a browser window.
 
 If `uv` is not installed, follow the official installation guide: https://docs.astral.sh/uv/getting-started/installation/ . Reopen Terminal and run `./setup-linux.sh` again.
 
@@ -37,7 +37,7 @@ If `uv` is not installed, follow the official installation guide: https://docs.a
 
 - gflow-cli is third-party, not an official Google API. It automates Google Flow using your account; quotas and usage limits apply.
 - gflow-cli documents a headless route only for specific measured combinations. Nano Banana 2.1 (`nano2`) supports the five classic aspect ratios and 1–4 outputs in its measured text-to-image path. Nano Banana 2 Lite (`nano2-lite`) and Nano Banana 3 (`nano3`) are documented as headless for 9:16, one output, without references. Other combinations may open a visible browser or fail without a display.
-- Reference editing can open a visible browser for Nano Banana 2 Lite and Nano Banana 3. The extension warns about unmeasured Nano Lite/Nano 3 aspect/count combinations, but gflow-cli makes the final route decision.
+- Reference editing can open a visible browser for Nano Banana 2 Lite and Nano Banana 3. The extension blocks unmeasured Nano Lite/Nano 3 aspect/count/reference combinations. The launcher also forces headless mode, so unsupported UI-only shapes should fail rather than open a visible Flow window.
 - Per-prompt references can be selected in each queue card. They are sent as image-edit inputs, not registered as native Flow Characters. Native `@Character` mentions are not implemented by this extension.
 - The queue is sequential. Stop takes effect after the current API request returns; it cannot safely cancel a generation already submitted to Flow.
 - Generated images use sequence-based `001_v1`, `001_v2` naming. If automatic download is off, use each image's Download button.
