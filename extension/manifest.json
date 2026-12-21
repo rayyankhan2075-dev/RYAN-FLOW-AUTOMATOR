@@ -1,11 +1,16 @@
 {
   "manifest_version": 3,
   "name": "RYAN FLOW AUTOMATOR",
-  "version": "2.0.0",
-  "description": "Image generation queue powered by a local gflow-cli service.",
-  "permissions": ["storage", "downloads", "sidePanel"],
-  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "http://*.linux.test/*"],
+  "version": "3.0.0",
+  "description": "Queue prompts and automate image generation in an already-open Google Flow tab.",
+  "permissions": ["storage", "downloads", "tabs", "scripting", "activeTab", "sidePanel"],
+  "host_permissions": ["https://labs.google/*", "https://*.google/*"],
   "action": {"default_title": "RYAN FLOW AUTOMATOR"},
   "side_panel": {"default_path": "popup.html"},
-  "background": {"service_worker": "background.js"}
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{
+    "matches": ["https://labs.google/fx/tools/flow/*", "https://labs.google/fx/*/tools/flow/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
 }
